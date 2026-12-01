@@ -7,6 +7,7 @@ export const knowledgeMessages = defineMessages({
     'Create a knowledge base for your resources and ideas.',
   ],
   newKnowledgeBase: ['新建知识库', 'New knowledge base'],
+  signIn: ['登录以使用知识库', 'Sign in to access knowledge bases'],
   aboutKnowledgeBases: ['了解知识库', 'About knowledge bases'],
   organizedResources: ['资料有序', 'Organized resources'],
   ideasPreserved: ['灵感留存', 'Ideas preserved'],
@@ -16,14 +17,9 @@ export const knowledgeMessages = defineMessages({
     'Organize documents, resources and ideas with folders and tags.',
   ],
   gotIt: ['知道了', 'Got it'],
-  localKnowledgeBase: ['本机知识库', 'Local knowledge base'],
-  storedInThisBrowserForPersonalUseSigning: [
-    '保存在你选择的本地文件夹，适合个人整理。登录不会自动上传内容。',
-    'Stored in your chosen folder for personal use. Signing in does not upload your content.',
-  ],
-  serverKnowledgeBase: ['服务端知识库', 'Server knowledge base'],
-  createOneAfterSigningInThenShareAnd: [
-    '登录后可创建，通过成员权限共享资料与协作。',
-    'Create one after signing in, then share and collaborate with member permissions.',
+  onlineKnowledgeBase: ['在线知识库', 'Online knowledge base'],
+  onlineKnowledgeBaseDescription: [
+    '登录后可访问你有权阅读的在线知识库。',
+    'Sign in to access the online knowledge bases you can read.',
   ],
 });

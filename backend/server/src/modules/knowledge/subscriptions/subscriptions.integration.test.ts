@@ -1,32 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { sql } from 'drizzle-orm';
-import type { Hocuspocus } from '@hocuspocus/server';
 import { principal } from '@fob/shared/knowledge/contracts';
-import { pageDocumentName } from '@fob/shared/knowledge/collaboration';
 import type { NotificationListResult } from '@fob/shared/knowledge/notifications';
 import { notificationListResultSchema } from '@fob/shared/knowledge/notifications';
-import { createPermissionsFixture, until, type PermissionsFixture, type PermissionTestActor } from '../permissions/permissions-test-fixture';
+import { createPermissionsFixture, type PermissionsFixture, type PermissionTestActor } from '../permissions/permissions-test-fixture';
 import { replaceAuthorizedPageAcl, setAuthorizedPageInheritance, withAuthorizedPageTreeMutation } from '../permissions/mutations';
 import { withKnowledgeBase } from '../../../platform/database/resources/transaction';
 import { createKnowledgeNotificationRoutes } from '../notifications/http';
-import { createPageCollaborationListener, type PageCollaborationListener } from '../collaboration/page-collaboration-bun';
-import { connectCollaborationClient } from '../../../../../../qa/helpers/collaboration-client';
 import { appendKnowledgeOutbox } from '../workers/outbox';
 import { revokeKnowledgeBaseAsset } from '../assets/service';
 import { createKnowledgeSubscriptionRoutes } from './http';
 
 let fixture: PermissionsFixture;
-let listener: PageCollaborationListener;
 beforeAll(async () => {
   fixture = await createPermissionsFixture({ mount(app, context) {
     const dependencies = { ...context, trustedOrigins: context.auth.options.trustedOrigins as string[] };
     app.route('/', createKnowledgeSubscriptionRoutes(dependencies));
     app.route('/', createKnowledgeNotificationRoutes(dependencies));
   } });
-  listener = createPageCollaborationListener({ authenticator: fixture.authenticator, pool: fixture.pool }, { persistence: { debounceMs: 80, maxDebounceMs: 250 } });
 }, 30_000);
-afterAll(async () => { await listener?.close(); await fixture?.close(); }, 30_000);
+afterAll(async () => { await fixture?.close(); }, 30_000);
 beforeEach(async () => {
   await fixture.resetJobs();
   await fixture.admin.query('DELETE FROM resources.knowledge_subscription');
@@ -89,29 +83,24 @@ test('folder creation, title and file changes notify other subscribers once and 
   expect(events.rows.every((row) => row.user_id === fixture.reader.identity.userId)).toBe(true);
 });
 
-test('real debounced collaborative body commits coalesce unread bursts and retain each recipient/actor boundary', async () => {
+test('body replacements coalesce unread updates and retain each recipient/actor boundary', async () => {
   const tree = await fixture.tree({ defaultAccess: 'edit', parents: [null] });
   await fixture.drain();
   await subscribe({ pageId: tree.root.pageId });
   await subscribe({ teamspaceId: tree.teamspace.id });
   await subscribe({ pageId: tree.root.pageId }, fixture.owner);
-  const writer = connectCollaborationClient({ port: listener.port, origin: fixture.server.webOrigin, name: pageDocumentName(tree.root), authorization: fixture.owner.cookie });
-  try {
-    await until(async () => writer.synced() && writer.scope() === 'read-write');
-    for (let index = 0; index < 12; index++) writer.document.getText('body').insert(0, `${index} `);
-    await until(async () => (await inbox()).items.length === 1);
-    const first = (await inbox()).items[0]!;
-    expect(first).toMatchObject({ kind: 'page.changed', pageId: tree.root.pageId, payload: { change: 'updated', actorId: fixture.owner.identity.userId } });
-    writer.document.getText('body').insert(0, 'Second committed edit ');
-    await until(async () => (await fixture.admin.query("SELECT count(*)::int AS count FROM resources.outbox WHERE topic='doc.changed' AND payload->>'pageId'=$1", [tree.root.pageId])).rows[0]!.count >= 2);
-    expect((await inbox()).items.map((item) => item.id)).toEqual([first.id]);
-    expect((await inbox(fixture.owner)).items).toEqual([]);
-    expect((await request(`/notifications/${first.id}/read`, fixture.reader, 'POST', {})).status).toBe(200);
-    writer.document.getText('body').insert(0, 'After reading ');
-    await until(async () => (await inbox()).items.length === 2);
-    expect((await inbox()).unreadCount).toBe(1);
-  } finally { await writer.destroy(); }
-}, 20_000);
+  const replace = (text: string) => api().page.replaceText.mutate({ ...tree.root, text, format: 'text' });
+  await replace('First revision');
+  const first = (await inbox()).items[0]!;
+  expect(first).toMatchObject({ kind: 'page.changed', pageId: tree.root.pageId, payload: { change: 'updated', actorId: fixture.owner.identity.userId } });
+  await replace('Second revision');
+  expect((await inbox()).items.map(item => item.id)).toEqual([first.id]);
+  expect((await inbox(fixture.owner)).items).toEqual([]);
+  expect((await request('/notifications/' + first.id + '/read', fixture.reader, 'POST', {})).status).toBe(200);
+  await replace('After reading');
+  expect((await inbox()).items).toHaveLength(2);
+  expect((await inbox()).unreadCount).toBe(1);
+});
 
 test('unsubscription, live ACL revocation, recycling and member removal stop delivery without leaking old mailbox content', async () => {
   const tree = await fixture.tree({ defaultAccess: 'edit', parents: [null, 0] });
@@ -136,11 +125,10 @@ test('unsubscription, live ACL revocation, recycling and member removal stop del
   await subscribe({ pageId: tree.pages[1]!.pageId }, fixture.owner);
   await api().page.recycle.mutate(tree.root);
   expect((await fixture.admin.query('SELECT count(*)::int AS count FROM resources.knowledge_subscription WHERE knowledge_base_id=$1 AND page_id IS NOT NULL', [fixture.alpha.id])).rows).toEqual([{ count: 0 }]);
-  await fixture.organization.removeMember(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, userId: fixture.reader.identity.userId });
+  await fixture.setMembership(fixture.alpha.id, fixture.reader.identity.userId, null);
   expect((await fixture.admin.query('SELECT count(*)::int AS count FROM resources.knowledge_subscription WHERE knowledge_base_id=$1 AND user_id=$2', [fixture.alpha.id, fixture.reader.identity.userId])).rows).toEqual([{ count: 0 }]);
   expect((await request('/notifications', fixture.reader)).status).toBe(401);
-  const invitation = await fixture.organization.createInvitation(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, email: fixture.reader.identity.email, role: 'member' });
-  await fixture.organization.acceptInvitation(fixture.reader.identity, { knowledgeBaseId: fixture.alpha.id, invitationId: invitation.invitation.id, token: invitation.token });
+  await fixture.setMembership(fixture.alpha.id, fixture.reader.identity.userId, 'member');
 });
 
 test('replayed body events are idempotent and notification payloads never cross a library', async () => {
@@ -154,20 +142,6 @@ test('replayed body events are idempotent and notification payloads never cross 
   expect((await inbox()).items).toHaveLength(1);
   expect((await request('/notifications', fixture.foreign, 'GET', undefined, fixture.beta.id)).status).toBe(200);
   expect((await (await request('/notifications', fixture.foreign, 'GET', undefined, fixture.beta.id)).json() as NotificationListResult).items).toEqual([]);
-});
-
-test('server Agent collaboration commits retain their real actor and use the same subscription pipeline', async () => {
-  const tree = await fixture.tree({ defaultAccess: 'edit', parents: [null] });
-  await fixture.drain();
-  await subscribe({ pageId: tree.root.pageId });
-  const actor = { kind: 'agent' as const, userId: fixture.owner.identity.userId, taskId: randomUUID() };
-  const connection = await (listener.hocuspocus as Hocuspocus).openDirectConnection(pageDocumentName(tree.root), { actor });
-  try { await connection.transact((document) => { document.getText('body').insert(0, 'Server Agent committed content'); }); }
-  finally { await connection.disconnect(); }
-  await until(async () => (await inbox()).items.length === 1);
-  expect((await inbox()).items[0]).toMatchObject({ kind: 'page.changed', payload: { actorId: actor.userId, change: 'updated' } });
-  const persisted = await fixture.admin.query("SELECT payload->'actor' AS actor FROM resources.outbox WHERE topic='doc.changed' AND payload->>'pageId'=$1", [tree.root.pageId]);
-  expect(persisted.rows[0]!.actor).toEqual(actor);
 });
 
 test('folder notifications follow the current folder while direct page subscriptions retain the exact library', async () => {
@@ -216,7 +190,7 @@ test('real folder renames notify other folder subscribers with current names and
   expect(current.items.every((item) => item.kind === 'folder.changed' && item.folder.name === 'Current folder name')).toBe(true);
   const stored = await fixture.admin.query('SELECT payload FROM resources.notification WHERE knowledge_base_id=$1 AND id=$2', [fixture.alpha.id, first.id]);
   expect(stored.rows[0]!.payload).toEqual({ actorId: fixture.owner.identity.userId, teamspaceId: folder.id, change: 'renamed' });
-  await fixture.organization.changeMemberRole(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, userId: fixture.reader.identity.userId, role: 'guest' });
+  await fixture.setMembership(fixture.alpha.id, fixture.reader.identity.userId, 'guest');
   try {
     expect((await inbox()).items).toEqual([]);
     expect((await inbox()).unreadCount).toBe(0);
@@ -224,7 +198,7 @@ test('real folder renames notify other folder subscribers with current names and
     await rename('Not visible after directory revocation');
     expect((await fixture.admin.query('SELECT count(*)::int AS count FROM resources.notification WHERE knowledge_base_id=$1 AND user_id=$2', [fixture.alpha.id, fixture.reader.identity.userId])).rows).toEqual([{ count: 2 }]);
   } finally {
-    await fixture.organization.changeMemberRole(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, userId: fixture.reader.identity.userId, role: 'member' });
+    await fixture.setMembership(fixture.alpha.id, fixture.reader.identity.userId, 'member');
   }
   expect((await inbox()).items).toHaveLength(2);
   await fixture.organization.removeTeamspace(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, teamspaceId: folder.id });

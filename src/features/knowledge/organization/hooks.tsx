@@ -1,76 +1,10 @@
 'use client';
 
-/**
- * Query and mutation hooks of the organization surface (O02).
- *
- * Queries page by the backend's UUID cursor; every mutation is optimistic: the
- * onMutate step snapshots the cached list and applies a pure reducer, failures
- * restore the snapshot (the UI then surfaces the structured error), and settling
- * re-syncs with the server. Mutations never retry — writes are not idempotent.
- */
-
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { organizationClient } from '@/features/knowledge/organization/client';
-import type { MemberRole, OrganizationPage } from '@/features/knowledge/organization/client';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { knowledgeCatalogClient, type TeamspaceAccess } from '../data/knowledge-catalog-client';
-import { applyOptimisticList, restoreOptimisticList } from './cache';
-import { allOrganizationPages } from './member-directory';
-import type { OptimisticSnapshot } from './cache';
-import { isRetryableOrganizationError } from '@/features/knowledge/organization/errors';
+import { applyOptimisticList, restoreOptimisticList, type OptimisticSnapshot } from './cache';
 import { organizationQueryKeys } from './keys';
-import type { MemberRow, TeamspaceRow } from './list-mutations';
-import { applyMemberRole, applyTeamspacePatch, patchByKey, removeByKey, upsertByKey } from './list-mutations';
-
-export function createOrganizationQueryClient(): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: { retry: (failureCount, error) => isRetryableOrganizationError(error) && failureCount < 2 },
-    },
-  });
-}
-
-/** The organization surface carries its own QueryClient until the knowledge app mounts a shared one. */
-export function OrganizationQueryProvider({ children }: { children: ReactNode }) {
-  const [queryClient] = useState(createOrganizationQueryClient);
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-}
-
-const firstPageParam = null as string | null;
-const getNextCursor = (page: { nextCursor: string | null }) => page.nextCursor;
-
-
-function useKnowledgeBaseListQuery<T>(
-  key: readonly unknown[],
-  load: (cursor: string | null, signal: AbortSignal | undefined) => Promise<OrganizationPage<T>>,
-  enabled: boolean,
-) {
-  return useInfiniteQuery({
-    queryKey: key,
-    queryFn: ({ signal, pageParam }) => load(pageParam, signal),
-    enabled,
-    initialPageParam: firstPageParam,
-    getNextPageParam: getNextCursor,
-  });
-}
-
-export function useMembersQuery(knowledgeBaseId: string | null) {
-  return useKnowledgeBaseListQuery(
-    organizationQueryKeys.members(knowledgeBaseId ?? 'none'),
-    // Directory counts and filters must cover the full membership, including later API pages.
-    async (_cursor, signal) => ({ items: await allOrganizationPages(options => organizationClient.listMembers(knowledgeBaseId!, options), signal), nextCursor: null }),
-    knowledgeBaseId !== null,
-  );
-}
-
-export function useTeamspacesQuery(knowledgeBaseId: string | null) {
-  return useKnowledgeBaseListQuery(
-    organizationQueryKeys.teamspaces(knowledgeBaseId ?? 'none'),
-    (cursor, signal) => knowledgeCatalogClient.listTeamspaces(knowledgeBaseId!, { cursor, signal }),
-    knowledgeBaseId !== null,
-  );
-}
+import { applyTeamspacePatch, patchByKey, removeByKey, upsertByKey, type TeamspaceRow } from './list-mutations';
 
 /** One optimistic list mutation: snapshot, apply reducer, rollback on failure, re-sync on settle. */
 function useOptimisticListMutation<TInput, TResult, TRow>(
@@ -90,25 +24,6 @@ function useOptimisticListMutation<TInput, TResult, TRow>(
       : {}),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   });
-}
-
-export function useChangeMemberRoleMutation(knowledgeBaseId: string) {
-  return useOptimisticListMutation(
-    organizationQueryKeys.members(knowledgeBaseId),
-    (input: { userId: string; role: MemberRole }) => organizationClient.changeMemberRole(knowledgeBaseId, input),
-    ({ userId, role }) => (items: MemberRow[]) => applyMemberRole(items, userId, role),
-    (member, queryClient) => {
-      applyOptimisticList<MemberRow>(queryClient, organizationQueryKeys.members(knowledgeBaseId), (items) => patchByKey(items, (row) => row.userId, member.userId, { role: member.role }));
-    },
-  );
-}
-
-export function useRemoveMemberMutation(knowledgeBaseId: string) {
-  return useOptimisticListMutation(
-    organizationQueryKeys.members(knowledgeBaseId),
-    (userId: string) => organizationClient.removeMember(knowledgeBaseId, userId),
-    (userId) => (items: MemberRow[]) => removeByKey(items, (row) => row.userId, userId),
-  );
 }
 
 export function useCreateTeamspaceMutation(knowledgeBaseId: string) {

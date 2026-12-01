@@ -10,6 +10,7 @@ import { refreshPagePermissions } from '../api/page-route-guards';
 import { yStateToProseMirrorDoc } from '../import-export/y-encoding';
 import { encryptPublicationToken } from './token-cipher';
 import { DocumentServiceError, requireDocument } from './service';
+import { canMaintainKnowledge } from '../access/maintenance';
 
 export async function changeDocumentPublication(db: ResourceTransaction, scope: PageScope, userId: string, secret: string, input: unknown) {
   const parsed = documentPublicationInputSchema.safeParse(input);
@@ -17,7 +18,7 @@ export async function changeDocumentPublication(db: ResourceTransaction, scope: 
   await lockPermissionKnowledgeBase(db, scope.knowledgeBaseId);
   const { access } = await requireDocument(db, scope, userId, 'full');
   const [actor] = await db.select({ role: member.role }).from(member).where(and(eq(member.knowledgeBaseId, scope.knowledgeBaseId), eq(member.userId, userId)));
-  if (access.level !== 'full' || !actor || actor.role === 'guest') throw new DocumentServiceError(403, 'DOCUMENT_FORBIDDEN');
+  if (access.level !== 'full' || !actor || !canMaintainKnowledge(actor.role)) throw new DocumentServiceError(403, 'DOCUMENT_FORBIDDEN');
   const active = await db.select().from(shareLink).where(and(eq(shareLink.knowledgeBaseId, scope.knowledgeBaseId), eq(shareLink.pageId, scope.pageId), isNull(shareLink.revokedAt)));
   // Turning off or rotating revokes every active link, including links created by another client.
   if (!parsed.data.enabled || parsed.data.rotate || active.some(link => !link.encryptedToken || (link.expiresAt && link.expiresAt <= new Date()))) {

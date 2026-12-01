@@ -5,7 +5,6 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { KnowledgeNotificationBell } from '@/features/knowledge/notifications/components/notification-bell';
 import { CoffeeBalanceButton } from '@/features/rewards';
-import { KnowledgeMembersButton } from '@/features/knowledge/organization/knowledge-members-menu';
 import { useKnowledgeBaseResources } from '@/features/knowledge/data/knowledge-base-resources';
 import { useTranslation } from '@/lib/i18n';
 import { GlobalSearch } from './global-search';
@@ -42,7 +41,6 @@ export function SystemBar({ onNavigate, navigation, children, secondary, splitRa
     {secondary}
     <div className={`${styles.actions} ${styles.trailing}`}>
       <GlobalSearch className={styles.button} onNavigate={onNavigate} />
-      {team && <KnowledgeMembersButton className={styles.button} onManage={() => onNavigate('members')} />}
       <ThemeSwitch className={styles.button} />
       {team && <KnowledgeNotificationBell onOpenWorkbench={() => onNavigate('knowledge')} />}
       <CoffeeBalanceButton />

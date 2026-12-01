@@ -8,7 +8,7 @@ export { KnowledgeAgentToolError } from './errors';
 export type { KnowledgeAgentToolErrorCode } from './errors';
 export { defineKnowledgeAgentTool, knowledgeAgentReadTools } from './registry';
 export type { KnowledgeAgentTool, KnowledgeAgentToolDefinition } from './registry';
-export type { KnowledgeAgentSearchModels, KnowledgeAgentToolContext, KnowledgeAgentWriteContext } from './types';
+export type { KnowledgeAgentSearchModels, KnowledgeAgentToolContext } from './types';
 export { knowledgeAgentWriteTools } from './write';
 export { executeAgentSearch } from './search';
 export { executeAgentReadPage } from './read-page';
@@ -16,7 +16,7 @@ export { executeAgentQueryDatabase } from './query-database';
 export { executeAgentListPages } from './list-pages';
 export { executeAgentGetBacklinks } from './get-backlinks';
 
-/** §9.2 完整注册表:只读集(J02)+ 建议写集(J03),产品内 AI 与 MCP 共用。 */
+/** 阅读工具与管理员页面维护工具。 */
 export const knowledgeAgentTools: readonly KnowledgeAgentTool[] = Object.freeze([
   ...knowledgeAgentReadTools,
   ...knowledgeAgentWriteTools,

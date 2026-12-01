@@ -2,8 +2,14 @@
 
 import { authenticatedFetch } from '@/lib/authenticated-fetch';
 import { getFobApiOrigin } from '@/lib/fob-api-endpoint';
-import { createTranslator } from '@/lib/i18n';
-import { messages } from '../templates/messages';
+import { createTranslator, defineMessages } from '@/lib/i18n';
+
+const messages = defineMessages({
+  failed: ['操作失败，请重试', 'Could not complete this action. Try again.'],
+  forbidden: ['权限已变化，或此内容不再可用。', 'Your access changed, or this content is no longer available.'],
+  unauthenticated: ['请重新登录后继续', 'Sign in again to continue'],
+  invalidResponse: ['服务返回了无效数据，请重试', 'The service returned an invalid response. Try again.'],
+});
 
 /** Cookie authority, one explicit knowledge resource, and validated responses. */
 export async function knowledgeResourceRequest<T>(knowledgeBaseId: string, path: string, schema: { parse: (value: unknown) => T }, init: RequestInit = {}): Promise<T> {

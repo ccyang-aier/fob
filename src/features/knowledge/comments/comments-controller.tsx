@@ -250,7 +250,6 @@ export function PageComments({
     if (
       (!editor && !pdf) ||
       !target ||
-      target.source !== 'server' ||
       target.knowledgeBaseId !== scope.knowledgeBaseId ||
       target.pageId !== scope.pageId ||
       target.knowledgeBaseId !== knowledgeBaseId ||

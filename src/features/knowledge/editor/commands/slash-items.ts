@@ -14,7 +14,7 @@ function blockTitle(name: string, suppliedTitle: string, locale: Locale = getLoc
     : suppliedTitle;
 }
 
-export type SlashGroup = 'text' | 'layout' | 'media' | 'knowledge' | 'ai';
+export type SlashGroup = 'text' | 'layout' | 'media' | 'knowledge';
 export type SlashItemIcon = BlockIcon;
 export type SlashInsertCommand = BlockInsertCommand;
 
@@ -36,8 +36,6 @@ export function registerSlashInsert(name: string, run: SlashInsertCommand): void
 }
 
 const priority: Record<string, number> = {
-  aiBlock: -2,
-  aiVisualization: -1,
   heading1: 0,
   heading: 1,
   heading3: 2,
@@ -90,7 +88,7 @@ export function buildSlashItems(
         },
       ];
     });
-  const groups: Record<SlashGroup, number> = { ai: 0, knowledge: 1, media: 2, text: 3, layout: 4 };
+  const groups: Record<SlashGroup, number> = { knowledge: 0, media: 1, text: 2, layout: 3 };
   return items.sort((a, b) => groups[a.group] - groups[b.group] || (priority[a.name] ?? 100) - (priority[b.name] ?? 100));
 }
 

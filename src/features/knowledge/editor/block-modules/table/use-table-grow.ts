@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Editor } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { yUndoPluginKey } from 'y-prosemirror';
 import { appendTableAxes } from './table-grow';
 
 type Axis = 'row' | 'column';
@@ -14,11 +13,8 @@ export function useTableGrow(editor: Editor, getPos: () => number | undefined, o
   const append = (axis: Axis, count = 1) => {
     const pos = getPos();
     if (!editor.isEditable || typeof pos !== 'number') return;
-    const manager = yUndoPluginKey.getState(editor.state)?.undoManager;
-    manager?.stopCapturing();
     editor.commands.command(({ state, dispatch }) => appendTableAxes(pos, axis, count)(state,
       dispatch ? transaction => dispatch(closeHistory(transaction)) : undefined));
-    manager?.stopCapturing();
     editor.view.focus();
   };
   const start = (event: ReactPointerEvent<HTMLButtonElement>, axis: Axis, size: number) => {

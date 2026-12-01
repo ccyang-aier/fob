@@ -7,18 +7,17 @@ import { pushWorkbenchLocation, replaceWorkbenchLocation } from '@/lib/navigatio
 import { closeSettings } from '@/lib/settings-navigation';
 import { clampSplitRatio, reportWorkbenchDocument, splitWorkbenchTab } from './workbench-tabs';
 import type { WorkbenchPage } from './workbench-pages';
-import { addWorkbenchTab, closeWorkbenchTab, createWorkbenchStartup, createWorkbenchTabs, findWorkbenchTab, knowledgeScopedSearch, openWorkbenchTab, pinWorkbenchTab, reloadWorkbenchTab, reorderWorkbenchTabs, restoreWorkbenchTabs, tabTarget, workbenchPanelId, type TabCloseAction, type WorkbenchTab, type WorkbenchTabsState } from './workbench-tabs';
+import { addWorkbenchTab, closeWorkbenchTab, createWorkbenchStartup, createWorkbenchTabs, knowledgeScopedSearch, openWorkbenchTab, pinWorkbenchTab, reloadWorkbenchTab, reorderWorkbenchTabs, restoreWorkbenchTabs, tabTarget, workbenchPanelId, type TabCloseAction, type WorkbenchTab, type WorkbenchTabsState } from './workbench-tabs';
 
 const subscribeHydration = () => () => {};
 const clientReady = () => true;
 const serverReady = () => false;
 
-export function useWorkbenchTabs(scope: string | null, view: WorkbenchPage, search: string, restorationReady = true, startup?: ReturnType<typeof createWorkbenchStartup>, allowMembers = true) {
+export function useWorkbenchTabs(scope: string | null, view: WorkbenchPage, search: string, restorationReady = true, startup?: ReturnType<typeof createWorkbenchStartup>) {
   const session = useContext(KnowledgeUiSessionContext);
   const ready = useSyncExternalStore(subscribeHydration, clientReady, serverReady);
   const boot = ready && restorationReady;
-  const requested = tabTarget(view, search);
-  const target = requested;
+  const target = tabTarget(view, search);
   const [revealRequest, setRevealRequest] = useState(0);
   const [memory, setMemory] = useState(() => ({ state: createWorkbenchTabs(scope, target), location: search, hydrated: false, hasKnowledgeBase: false, restoreSearch: null as string | null }));
   let current = memory;
@@ -30,18 +29,14 @@ export function useWorkbenchTabs(scope: string | null, view: WorkbenchPage, sear
     if ((first && explicit) || params.has('document')) restored = openWorkbenchTab(restored, target);
     const selected = restored.tabs.find(tab => tab.key === restored.active)!;
     const selectedSearch = knowledgeScopedSearch(selected.search, search);
-    current = { state: restored, location: search, hydrated: true, hasKnowledgeBase: current.hasKnowledgeBase || scope !== null, restoreSearch: selectedSearch !== requested.search ? selectedSearch : null };
+    current = { state: restored, location: search, hydrated: true, hasKnowledgeBase: current.hasKnowledgeBase || scope !== null, restoreSearch: selectedSearch !== target.search ? selectedSearch : null };
   }
   if (boot) {
     if (current.restoreSearch !== null) {
-      if (requested.search === current.restoreSearch) current = { ...current, location: search, restoreSearch: null };
+      if (target.search === current.restoreSearch) current = { ...current, location: search, restoreSearch: null };
     } else if (current.location !== search) {
       const next = openWorkbenchTab(current.state, target);
       if (next !== current.state || current.location !== search) current = { ...current, state: next, location: search };
-    }
-    if (!allowMembers && current.state.tabs.some(tab => tab.view === 'members')) {
-      const state = current.state.tabs.filter(tab => tab.view === 'members').reduce((state, tab) => closeWorkbenchTab(state, tab.key), current.state);
-      current = { ...current, state, restoreSearch: knowledgeScopedSearch(state.tabs.find(tab => tab.key === state.active)!.search, search) };
     }
   }
   if (current !== memory) setMemory(current);
@@ -86,12 +81,6 @@ export function useWorkbenchTabs(scope: string | null, view: WorkbenchPage, sear
     // Explicit navigation can reveal even the current page; background updates cannot take over browsing.
     setRevealRequest(value => value + 1);
     navigate(next.tabs.find(tab => tab.key === next.active)!, replace);
-  }
-  function open(view: WorkbenchPage) {
-    const remembered = rememberLocation(state);
-    const target = tabTarget(view);
-    const next = findWorkbenchTab(remembered, target) ?? target;
-    commit(openWorkbenchTab(remembered, next));
   }
   function activate(key: string) {
     if (key === state.active) return;
@@ -154,5 +143,5 @@ export function useWorkbenchTabs(scope: string | null, view: WorkbenchPage, sear
     commit(splitWorkbenchTab(remembered, key, document));
   }
   function unsplit() { setStored(current => ({ ...current, split: undefined })); }
-  return { ...state, revealRequest, ready: boot, open, activate, close, reorder, newTab, pin, reload, duplicate, reportDocument, reportTitle, splitTab: split, unsplit, resizeSplit };
+  return { ...state, revealRequest, ready: boot, activate, close, reorder, newTab, pin, reload, duplicate, reportDocument, reportTitle, splitTab: split, unsplit, resizeSplit };
 }

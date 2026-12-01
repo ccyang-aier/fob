@@ -21,17 +21,13 @@ import {
   fileProperties,
   documentFileFormat,
   documentAttachmentAccept,
-  type DocumentFile,
 } from './file-format';
 import { updateKnowledgePage, recycleKnowledgePage } from '../../data/pages-api';
 import { knowledgeQueryKeys } from '../../data/query-keys';
-import type { LocalDocument } from '../../local/local-library';
 
 type SurfaceProps = {
   knowledgeBaseId: string;
-  folderName: string;
   onBack: () => void;
-  onOpenSidebar: () => void;
   onCreateDocument: () => void;
 };
 export function KnowledgeBaseFileDocument({
@@ -40,12 +36,9 @@ export function KnowledgeBaseFileDocument({
   canEdit,
   canComment,
   canMove = false,
-  avatarName,
-  folderName,
   onBack,
-  onOpenSidebar,
   onCreateDocument,
-}: SurfaceProps & { page: Page; canEdit: boolean; canComment: boolean; canMove?: boolean; avatarName: string }) {
+}: SurfaceProps & { page: Page; canEdit: boolean; canComment: boolean; canMove?: boolean }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
 
   const client = useQueryClient();
@@ -166,17 +159,12 @@ export function KnowledgeBaseFileDocument({
               : undefined
           }
           editor={null}
-          folderName={folderName}
           title={page.title}
-          avatarName={avatarName}
           starred={collections.starred.includes(page.id)}
-          onOpenSidebar={onOpenSidebar}
           onToggleStar={() => toggleStar(page.id)}
           canCreateDocument={canEdit}
           onCreateDocument={onCreateDocument}
-          shareDescription={knowledgeT('theOriginalFileUsesThisKnowledgeBaseS')}
           menuActions={{
-            canImport: canEdit,
             canMove,
             onComments: pdf ? () => setRailOpen((value) => !value) : undefined,
             target: { knowledgeBaseId, pageId: page.id, source: 'server' },
@@ -198,7 +186,6 @@ export function KnowledgeBaseFileDocument({
         thumbnailsId={thumbnailsId}
         onThumbnailsChange={setThumbnails}
         knowledgeBaseId={knowledgeBaseId}
-        source="server"
         file={file}
         name={page.title}
         pdfComments={comments}
@@ -243,104 +230,6 @@ export function KnowledgeBaseFileDocument({
                 {error}
               </p>
             )}
-          </div>
-        </div>
-      )}
-    </DocumentEditorFrame>
-  );
-}
-
-export function LocalFileDocument({
-  knowledgeBaseId,
-  document,
-  folderName,
-  onBack,
-  onOpenSidebar,
-  onCreateDocument,
-  onChange,
-  attach,
-}: SurfaceProps & {
-  document: LocalDocument;
-  onChange: (patch: Partial<LocalDocument>) => boolean;
-  attach: (setFile: (file: DocumentFile) => boolean) => React.ReactNode;
-}) {
-  const { t: knowledgeT } = useTranslation(knowledgeMessages);
-
-  const [associate, setAssociate] = useState(false);
-  const [thumbnails, setThumbnails] = useState(false);
-  const thumbnailsId = useId();
-  const pdf = documentFileFormat(document.file?.name ?? document.title) === 'pdf';
-  return (
-    <DocumentEditorFrame
-      appearanceScope={`local-file:${knowledgeBaseId}:${document.id}`}
-      navigation={{
-        editor: null,
-        title: document.title,
-        target: { knowledgeBaseId: document.baseId, pageId: document.id, source: 'local' },
-      }}
-      header={
-        <DocumentEditorHeader
-          pdfNavigation={
-            pdf
-              ? {
-                  open: thumbnails,
-                  id: thumbnailsId,
-                  onToggle: () => setThumbnails((value) => !value),
-                }
-              : undefined
-          }
-          editor={null}
-          folderName={folderName}
-          title={document.title}
-          avatarName={knowledgeT('me')}
-          starred={document.starred}
-          onOpenSidebar={onOpenSidebar}
-          onToggleStar={() => onChange({ starred: !document.starred })}
-          onCreateDocument={onCreateDocument}
-          shareDescription={knowledgeT('theOriginalFileIsStoredOnlyInThis')}
-          menuActions={{
-            canImport: true,
-            canMove: true,
-            target: { knowledgeBaseId: document.baseId, pageId: document.id, source: 'local' },
-            onDelete: () => {
-              if (onChange({ deleted: true })) onBack();
-              else throw new Error(knowledgeT('unableToSave'));
-            },
-          }}
-        />
-      }
-    >
-      <FileDocumentPreview
-        thumbnails={thumbnails}
-        thumbnailsId={thumbnailsId}
-        onThumbnailsChange={setThumbnails}
-        knowledgeBaseId={knowledgeBaseId}
-        source="local"
-        file={document.file}
-        name={document.title}
-        attach={
-          <button type="button" onClick={() => setAssociate(true)}>
-            {knowledgeT('chooseOriginalFile')}
-          </button>
-        }
-      />
-      {associate && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[var(--panel)] p-8">
-          <div className="w-full max-w-[440px]">
-            <div className="mb-5 flex justify-between text-sm">
-              <strong>{knowledgeT('attachOriginalFile')}</strong>
-              <button
-                aria-label={knowledgeT('closeFileAttachment')}
-                onClick={() => setAssociate(false)}
-              >
-                {knowledgeT('close')}
-              </button>
-            </div>
-            {attach((file) => {
-              const saved = onChange({ file });
-              if (saved) setAssociate(false);
-              return saved;
-            })}
           </div>
         </div>
       )}

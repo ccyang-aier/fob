@@ -198,10 +198,12 @@ export function SidebarRow({
 export function SidebarDocumentActions({
   documentId,
   starred,
+  canEdit,
   onAction,
 }: {
   documentId: string;
   starred: boolean;
+  canEdit: boolean;
   onAction: (documentId: string, action: DocumentAction) => void;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
@@ -231,7 +233,7 @@ export function SidebarDocumentActions({
           className={starred ? 'text-[var(--knowledge-star-color)]' : undefined}
         />}
       </IconButton>
-      <SidebarDocumentMenu documentId={documentId} starred={starred} onAction={onAction} />
+      <SidebarDocumentMenu documentId={documentId} starred={starred} canEdit={canEdit} onAction={onAction} />
     </div>
   );
 }
@@ -242,6 +244,7 @@ export function RecentNoteRow({
   label,
   selected,
   starred,
+  canEdit,
   onClick,
   onAction,
 }: {
@@ -250,6 +253,7 @@ export function RecentNoteRow({
   icon?: string | null;
   selected?: boolean;
   starred?: boolean;
+  canEdit: boolean;
   onClick: () => void;
   onAction: (documentId: string, action: DocumentAction) => void;
 }) {
@@ -275,6 +279,7 @@ export function RecentNoteRow({
       <SidebarDocumentActions
         documentId={documentId}
         starred={Boolean(starred)}
+        canEdit={canEdit}
         onAction={onAction}
       />
     </div>

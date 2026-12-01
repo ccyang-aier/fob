@@ -15,10 +15,12 @@ export function SidebarRecentNotes({
   activeRecentId,
   onSelectRecent,
   onDocumentAction,
+  canEditDocuments,
 }: {
   notes: SidebarRecentNote[];
   activeRecentId: string | null;
   onSelectRecent: (id: string) => void;
+  canEditDocuments: boolean;
   onDocumentAction: (id: string, action: DocumentAction) => void;
 }) {
   const { t } = useI18n();
@@ -67,6 +69,7 @@ export function SidebarRecentNotes({
           starred={note.starred}
           selected={activeRecentId === note.id}
           onClick={() => onSelectRecent(note.id)}
+          canEdit={canEditDocuments}
           onAction={onDocumentAction}
         />
       ))}

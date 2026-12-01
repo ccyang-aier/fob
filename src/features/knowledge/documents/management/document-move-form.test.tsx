@@ -18,7 +18,7 @@ afterAll(async () => { await act(async () => root.unmount()); await browser.happ
 test('a pending move blocks duplicate submissions; failures keep the destination available for retry', async () => {
   let calls = 0, closes = 0;
   let reject!: (error: Error) => void;
-  await act(async () => root.render(<DocumentMoveForm folders={[{ id: 'destination', name: 'Destination' }]} server onBusyChange={() => {}} onClose={() => { closes++; }} onMove={async id => {
+  await act(async () => root.render(<DocumentMoveForm folders={[{ id: 'destination', name: 'Destination' }]} onBusyChange={() => {}} onClose={() => { closes++; }} onMove={async id => {
     expect(id).toBe('destination'); calls++;
     if (calls === 1) await new Promise<void>((_, fail) => { reject = fail; });
   }} />));
@@ -37,7 +37,7 @@ test('a pending move blocks duplicate submissions; failures keep the destination
 
 test('cancel closes without submitting a selected destination', async () => {
   let calls = 0, closes = 0;
-  await act(async () => root.render(<DocumentMoveForm key="cancel" folders={[{ id: 'destination', name: 'Destination' }]} server={false} onBusyChange={() => {}} onClose={() => { closes++; }} onMove={async () => { calls++; }} />));
+  await act(async () => root.render(<DocumentMoveForm key="cancel" folders={[{ id: 'destination', name: 'Destination' }]} onBusyChange={() => {}} onClose={() => { closes++; }} onMove={async () => { calls++; }} />));
   await act(async () => document.querySelector<HTMLInputElement>('input[type=radio]')!.click());
   await act(async () => { Array.from(document.querySelectorAll('button')).find(button => button.textContent === '取消')!.click(); });
   expect(closes).toBe(1); expect(calls).toBe(0);

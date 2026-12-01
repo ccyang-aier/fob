@@ -2,6 +2,7 @@ import { defineMessages } from '@/lib/i18n';
 
 export const knowledgeMessages = defineMessages({
   pageContent: ['页面正文', 'Page content'],
+  updatedAt: ['更新于 {time}', 'Updated {time}'],
   youUpdatedValue: ['你已更新 {v0}', 'You updated {v0}'],
   document: ['文档', 'Document'],
   me: ['我', 'Me'],

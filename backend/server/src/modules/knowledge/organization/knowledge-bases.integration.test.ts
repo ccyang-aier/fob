@@ -75,8 +75,7 @@ test('catalog accepts direct knowledge-base scope and rejects removed project in
 test('only owners may rename or delete a knowledge base; admin membership grants no owner shortcut', async () => {
   const { organization, owner, reader, foreign } = fixture;
   const base = await organization.createKnowledgeBase(owner.identity, { name: 'Owner management' });
-  const invitation = await organization.createInvitation(owner.identity, { knowledgeBaseId: base.id, email: reader.identity.email, role: 'admin' });
-  await organization.acceptInvitation(reader.identity, { knowledgeBaseId: base.id, invitationId: invitation.invitation.id, token: invitation.token });
+  await fixture.setMembership(base.id, reader.identity.userId, 'admin');
   expect((await request(`/${base.id}`, reader, 'PATCH', { name: 'Admin renamed' })).status).toBe(403);
   expect((await request(`/${base.id}`, reader, 'DELETE', {})).status).toBe(403);
   expect((await request(`/${base.id}`, foreign, 'PATCH', { name: 'Foreign renamed' })).status).toBe(404);
@@ -98,7 +97,7 @@ test('revoking direct library membership removes discovery and page access witho
   expect((await organization.listKnowledgeBases(reader.identity)).items.some((item) => item.id === alpha.id)).toBe(true);
   const client = fixture.apiClient({ cookie: reader.cookie, origin: fixture.server.webOrigin });
   expect(await client.page.access.query({ ...tree.root, action: 'view' })).toMatchObject({ authorized: true });
-  await organization.removeMember(owner.identity, { knowledgeBaseId: alpha.id, userId: reader.identity.userId });
+  await fixture.setMembership(alpha.id, reader.identity.userId, null);
   expect((await organization.listKnowledgeBases(reader.identity)).items.some((item) => item.id === alpha.id)).toBe(false);
   expect((await request(`/${alpha.id}`, reader)).status).toBe(404);
   await expect(client.page.access.query({ ...tree.root, action: 'view' })).rejects.toMatchObject({ data: { code: 'UNAUTHORIZED' } });
@@ -115,8 +114,7 @@ test('joining the library grants read-only access to public documents, including
   await fixture.drain();
   const client = fixture.apiClient({ cookie: foreign.cookie, origin: fixture.server.webOrigin });
   await expect(client.page.access.query({ ...tree.root, action: 'view' })).rejects.toMatchObject({ data: { code: 'UNAUTHORIZED' } });
-  const issued = await organization.createInvitation(owner.identity, { knowledgeBaseId: alpha.id, email: foreign.identity.email });
-  await organization.acceptInvitation(foreign.identity, { knowledgeBaseId: alpha.id, invitationId: issued.invitation.id, token: issued.token });
+  await fixture.setMembership(alpha.id, foreign.identity.userId, 'member');
   for (const item of tree.pages.slice(0,2)) {
     for (const action of ['view', 'comment'] as const) expect(await client.page.access.query({ knowledgeBaseId: alpha.id, pageId: item.pageId, action })).toMatchObject({ authorized: true, level: 'view' });
     for (const action of ['edit', 'full'] as const) expect(await client.page.access.query({ knowledgeBaseId: alpha.id, pageId: item.pageId, action })).toMatchObject({ authorized: false });

@@ -6,12 +6,15 @@ import type { FobSqlConnection } from './initialize-role';
 
 export const fobDatabaseSchemas = ['resources', 'auth', 'catalog'] as const;
 const requiredExtensions = ['ltree', 'pg_search', 'vector'];
+// Existing installations retain data from retired features. Fresh databases omit these tables.
+const retiredTables = new Set(['resources.knowledge_base_invitation', 'resources.document_invitation', 'resources.knowledge_template']);
 
 export interface FobDatabaseStatus {
   state: 'empty' | 'incomplete' | 'ready';
   schemas: string[];
   tables: number;
   expectedTables: number;
+  retiredTables: number;
   forcedResourceTables: number;
   expectedResourceTables: number;
   extensions: string[];
@@ -36,7 +39,7 @@ export async function inspectFobDatabase(admin: FobSqlConnection, application: F
   const issues: string[] = [];
   const status: FobDatabaseStatus = {
     state: 'empty', schemas: namespaces.rows.map((row) => row.name), tables: 0, expectedTables: allApplicationTables.length,
-    forcedResourceTables: 0, expectedResourceTables: resourceTables.length,
+    retiredTables: 0, forcedResourceTables: 0, expectedResourceTables: resourceTables.length,
     extensions: extensions.rows.map((row) => row.name), issues,
   };
   if (!status.schemas.length) return status;
@@ -80,7 +83,13 @@ export async function inspectFobDatabase(admin: FobSqlConnection, application: F
 
   const key = (schema: string, name: string) => `${schema}.${name}`;
   const expectedTables = new Set(allApplicationTables.map((table) => { const config = getTableConfig(table); return key(config.schema!, config.name); }));
-  for (const relation of relations.rows) if (!expectedTables.has(key(relation.schema, relation.name))) issues.push('Unexpected table in Fob schemas');
+  for (const relation of relations.rows) {
+    const target = key(relation.schema, relation.name);
+    if (expectedTables.has(target)) continue;
+    if (!retiredTables.has(target)) { issues.push('Unexpected table in Fob schemas'); continue; }
+    status.retiredTables += 1;
+    if (!relation.enabled || !relation.forced || relation.owner === role.name) issues.push(`Retired table is not isolated: ${target}`);
+  }
   for (const table of allApplicationTables) {
     const config = getTableConfig(table);
     const target = key(config.schema!, config.name);

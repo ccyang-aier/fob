@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, foreignKey, index, primaryKey, text, unique, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import { check, foreignKey, index, primaryKey, unique, uuid, varchar } from 'drizzle-orm/pg-core';
 import { memberRole } from './enums';
 import { authUser } from '../../identity/schema';
 import { resourcesNamespace } from './namespaces';
@@ -23,32 +23,6 @@ export const member = resourcesNamespace.table('knowledge_base_member', {
 }, (table) => [
   primaryKey({ columns: [table.knowledgeBaseId, table.userId] }),
   index('member_user_idx').on(table.userId, table.knowledgeBaseId),
-]);
-
-export const knowledgeBaseInvitation = resourcesNamespace.table('knowledge_base_invitation', {
-  knowledgeBaseId: uuid('knowledge_base_id').notNull(),
-  id: uuid('id').notNull(),
-  email: text('email').notNull(),
-  role: memberRole('role').notNull(),
-  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
-  invitedBy: uuid('invited_by').notNull().references(() => authUser.id),
-  expiresAt: instant('expires_at').notNull(),
-  createdAt: instant('created_at').notNull().defaultNow(),
-  acceptedAt: instant('accepted_at'),
-  acceptedBy: uuid('accepted_by').references(() => authUser.id, { onDelete: 'set null' }),
-  revokedAt: instant('revoked_at'),
-}, (table) => [
-  primaryKey({ columns: [table.knowledgeBaseId, table.id] }),
-  foreignKey({ name: 'knowledge_base_invitation_library_fk', columns: [table.knowledgeBaseId], foreignColumns: [knowledgeBase.id] }).onDelete('cascade'),
-  unique('knowledge_base_invitation_token_unique').on(table.knowledgeBaseId, table.tokenHash),
-  uniqueIndex('knowledge_base_invitation_pending_email_idx').on(table.knowledgeBaseId, table.email)
-    .where(sql`${table.acceptedAt} IS NULL AND ${table.revokedAt} IS NULL`),
-  index('knowledge_base_invitation_expiry_idx').on(table.knowledgeBaseId, table.expiresAt),
-  check('knowledge_base_invitation_role', sql`${table.role} <> 'owner'`),
-  check('knowledge_base_invitation_email', sql`${table.email} = lower(btrim(${table.email})) AND position('@' IN ${table.email}) > 1`),
-  check('knowledge_base_invitation_token_hash', sql`${table.tokenHash} ~ '^[a-f0-9]{64}$'`),
-  check('knowledge_base_invitation_expiry', sql`${table.expiresAt} > ${table.createdAt}`),
-  check('knowledge_base_invitation_state', sql`(${table.acceptedAt} IS NULL OR ${table.revokedAt} IS NULL) AND (${table.acceptedBy} IS NULL OR ${table.acceptedAt} IS NOT NULL)`),
 ]);
 
 export const group = resourcesNamespace.table('group', {

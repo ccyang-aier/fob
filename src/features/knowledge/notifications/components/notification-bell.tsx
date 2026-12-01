@@ -79,7 +79,6 @@ export function KnowledgeNotificationBell({ onOpenWorkbench }: { onOpenWorkbench
     run();
   };
 
-  // Browser-local knowledge and missing team selection do not have an inbox.
   if (!snapshot) {
     return (
       <button

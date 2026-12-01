@@ -18,14 +18,9 @@ export const knowledgeMessages = defineMessages({
   requestExceedsTheSizeLimit: ['请求内容超出大小限制', 'Request exceeds the size limit'],
   invalidRequestFormat: ['请求格式不正确', 'Invalid request format'],
   requestOriginIsNotTrusted: ['请求来源不受信任', 'Request origin is not trusted'],
-  invitationIsNoLongerValid: ['邀请已失效', 'Invitation is no longer valid'],
   thisActionConflictsWithTheCurrentStateRefresh: [
     '操作与当前状态冲突，请刷新后重试',
     'This action conflicts with the current state. Refresh and retry.',
-  ],
-  aKnowledgeBaseMustHaveAtLeastOne: [
-    '知识库必须保留至少一名所有者',
-    'A knowledge base must have at least one owner',
   ],
   removeAllPagesBeforeDeletingThisFolder: [
     '团队空间内仍有页面，清空后才能删除',

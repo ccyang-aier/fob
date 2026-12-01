@@ -2,13 +2,13 @@ import { afterAll, beforeAll, beforeEach, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { act, useEffect, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { addWorkbenchTab, createWorkbenchTabs, openWorkbenchTab, reloadWorkbenchTab, splitWorkbenchTab, tabTarget, type WorkbenchTabsState } from './workbench-tabs';
+import { addWorkbenchTab, createWorkbenchTabs, reloadWorkbenchTab, splitWorkbenchTab, tabTarget, type WorkbenchTabsState } from './workbench-tabs';
 
 let browser: Window;
 let root: Root;
 let host: HTMLDivElement;
 let renderPanels: (state: WorkbenchTabsState) => ReactNode;
-let scope = 'principal:local:base-a';
+let scope = 'principal:server:base-a';
 const mounts = new Map<string, number>();
 
 function ExamplePage({ name }: { name: string }) {
@@ -23,39 +23,37 @@ beforeAll(async () => {
   for (const name of ['document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'ResizeObserver']) globals[name] = (browser as unknown as Record<string, unknown>)[name];
   globals.window = browser;
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  mock.module('@/features/knowledge/data/knowledge-base-resources', () => ({ useKnowledgeBaseResources: () => ({ scopeKey: scope,selectedKnowledgeBase: { id: 'base-a',source: 'local' } }) }));
+  mock.module('@/features/knowledge/data/knowledge-base-resources', () => ({ useKnowledgeBaseResources: () => ({ scopeKey: scope,selectedKnowledgeBase: { id: 'base-a',source: 'server' } }) }));
   mock.module('@/features/knowledge/knowledge-page', () => ({ KnowledgePage: () => <ExamplePage name="knowledge" /> }));
-  mock.module('@/features/knowledge/organization/knowledge-members-page', () => ({ KnowledgeMembersPage: () => <ExamplePage name="members" /> }));
-  mock.module('@/features/knowledge/templates/templates-page', () => ({ TemplatesPage: () => <ExamplePage name="templates" /> }));
   const { WorkbenchPanels } = await import('./workbench-panels');
-  renderPanels = state => <WorkbenchPanels tabs={state.tabs} active={state.active} split={state.split} navigationOwner={state.tabs.findLast(tab => tab.view === 'knowledge')?.key} onReportDocument={() => {}} onTogglePin={() => {}} onSplitDocument={() => {}} onResizeSplit={() => {}} />;
+  renderPanels = state => <WorkbenchPanels tabs={state.tabs} active={state.active} split={state.split} onReportDocument={() => {}} onTogglePin={() => {}} onSplitDocument={() => {}} onResizeSplit={() => {}} />;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
 });
 beforeEach(async () => {
   await act(async () => root.render(null));
-  scope = 'principal:local:base-a';
+  scope = 'principal:server:base-a';
   mounts.clear();
 });
 afterAll(async () => { await act(async () => root.unmount()); await browser.happyDOM.abort(); });
 
-test('switching between knowledge and members keeps the live editor draft mounted', async () => {
+test('switching knowledge tabs keeps the background panel mounted', async () => {
   let state = createWorkbenchTabs(scope, tabTarget('knowledge'));
   await act(async () => root.render(renderPanels(state)));
   const input = host.querySelector('input')!;
   await act(async () => { input.value = 'Research draft'; input.dispatchEvent(new Event('input', { bubbles: true })); });
-  state = openWorkbenchTab(state, tabTarget('members'));
+  state = addWorkbenchTab(state, tabTarget('knowledge', '?document=second'));
   await act(async () => root.render(renderPanels(state)));
   expect(host.querySelector('#workbench-panel-0')?.hasAttribute('hidden')).toBe(true);
-  state = openWorkbenchTab(state, tabTarget('knowledge'));
+  state = { ...state, active: 'knowledge' };
   await act(async () => root.render(renderPanels(state)));
   expect(host.querySelector('input')).toBe(input);
   expect(input.value).toBe('Research draft');
-  expect(mounts.get('knowledge')).toBe(1);
+  expect(mounts.get('knowledge')).toBe(2);
 });
 
-test('duplicate tabs are independent, reordering preserves hosts, and reload remounts one editor', async () => {
+test('duplicate tabs are independent, reordering preserves hosts, and reload remounts one panel', async () => {
   let state = createWorkbenchTabs(scope, tabTarget('knowledge'));
   state = addWorkbenchTab(state, tabTarget('knowledge'));
   await act(async () => root.render(renderPanels(state)));
@@ -71,11 +69,11 @@ test('duplicate tabs are independent, reordering preserves hosts, and reload rem
   expect(mounts.get('knowledge')).toBe(3);
 });
 
-test('split panes preserve both editor hosts and do not add a second tab strip', async () => {
-  let state = createWorkbenchTabs(scope, tabTarget('knowledge', '?document=one&knowledgeBase=base-a&source=local'));
+test('split panes preserve both reader hosts and do not add a second tab strip', async () => {
+  let state = createWorkbenchTabs(scope, tabTarget('knowledge', '?document=one&knowledgeBase=base-a&source=server'));
   await act(async () => root.render(renderPanels(state)));
   const original = host.querySelector('input')!;
-  state = splitWorkbenchTab(state, state.active, { title: 'One', target: { pageId: 'one', knowledgeBaseId: 'base-a', source: 'local' } });
+  state = splitWorkbenchTab(state, state.active, { title: 'One', target: { pageId: 'one', knowledgeBaseId: 'base-a', source: 'server' } });
   await act(async () => root.render(renderPanels(state)));
   expect(host.querySelectorAll('[role="tabpanel"]:not([hidden])')).toHaveLength(2);
   expect(host.querySelector('input')).toBe(original);

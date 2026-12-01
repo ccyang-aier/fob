@@ -44,13 +44,7 @@ export function tabTarget(view: WorkbenchPage, search = ''): TabTarget {
 }
 
 export function createWorkbenchTabs(scope: string | null, target: TabTarget): WorkbenchTabsState {
-  return ensureKnowledgeNavigation({ scope, tabs: [identifyTab(target, target.key, 0)], active: target.key, nextInstance: 1 });
-}
-
-/** The primary knowledge navigation remains available from every product page. */
-function ensureKnowledgeNavigation(state: WorkbenchTabsState): WorkbenchTabsState {
-  if (state.tabs.some(tab => tab.view === 'knowledge')) return state;
-  return { ...state, tabs: [{ ...tabTarget('knowledge'), instance: state.nextInstance }, ...state.tabs], nextInstance: state.nextInstance + 1 };
+  return { scope, tabs: [identifyTab(target, target.key, 0)], active: target.key, nextInstance: 1 };
 }
 
 function identifyTab(target: TabTarget, key: string, instance: number): WorkbenchTab {
@@ -65,7 +59,7 @@ function pinnedFirst(tabs: WorkbenchTab[]) {
   return tabs.toSorted((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 }
 
-export function findWorkbenchTab(state: WorkbenchTabsState, target: TabTarget) {
+function findWorkbenchTab(state: WorkbenchTabsState, target: TabTarget) {
   const matches = state.tabs.filter(tab => tab.view === target.view);
   const requested = new URLSearchParams(target.search).get('tab');
   return matches.find(tab => tab.key === requested) ?? matches.find(tab => tab.key === state.active) ?? matches[0];
@@ -86,7 +80,7 @@ export function restoreWorkbenchTabs(scope: string | null, value: unknown): Work
   const nextInstance = Math.max(...tabs.map(tab => tab.instance)) + 1;
   const active = tabs.some(tab => tab.key === raw.active) ? raw.active! : tabs[0].key;
   const split = raw.split && raw.split.left !== raw.split.right && [raw.split.left, raw.split.right].every(key => tabs.some(tab => tab.key === key)) && [raw.split.left, raw.split.right].includes(active) ? { ...raw.split, ratio: clampSplitRatio(raw.split.ratio) } : undefined;
-  return ensureKnowledgeNavigation({ scope, tabs: pinnedFirst(tabs), active, split, nextInstance: Math.max(nextInstance, Number.isSafeInteger(raw.nextInstance) ? raw.nextInstance! : 0) });
+  return { scope, tabs: pinnedFirst(tabs), active, split, nextInstance: Math.max(nextInstance, Number.isSafeInteger(raw.nextInstance) ? raw.nextInstance! : 0) };
 }
 
 export function openWorkbenchTab(state: WorkbenchTabsState, target: TabTarget): WorkbenchTabsState {
@@ -136,7 +130,7 @@ export function closeWorkbenchTab(state: WorkbenchTabsState, key: string, action
   const neighbor = state.tabs.slice(0, activeIndex).reverse().find(tab => tabs.includes(tab)) ?? tabs[0];
   const split = state.split && [state.split.left, state.split.right].every(key => tabs.some(tab => tab.key === key)) ? state.split : undefined;
   const survivor = state.split && !split ? tabs.find(tab => tab.key === state.split!.left || tab.key === state.split!.right) : null;
-  return ensureKnowledgeNavigation({ ...state, tabs, split, active: tabs.some(tab => tab.key === state.active) ? state.active : survivor?.key ?? neighbor.key });
+  return { ...state, tabs, split, active: tabs.some(tab => tab.key === state.active) ? state.active : survivor?.key ?? neighbor.key };
 }
 
 export const clampSplitRatio = (ratio: number) => Number.isFinite(ratio) ? Math.max(25, Math.min(75, ratio)) : 50;

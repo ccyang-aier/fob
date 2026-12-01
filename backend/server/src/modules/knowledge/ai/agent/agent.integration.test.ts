@@ -1,16 +1,13 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
-import * as Y from 'yjs';
-import { EditorState } from '@tiptap/pm/state';
 import { eq } from 'drizzle-orm';
 import type { AssistantStreamEvent, PageScope } from '@fob/shared/knowledge/contracts';
 import { principal } from '@fob/shared/knowledge/contracts';
 import { knowledgeSchema } from '@fob/shared/knowledge/schema';
-import { collectSuggestions, reviewSuggestions } from '@fob/shared/knowledge/schema/suggestions';
 import { barrier, createPermissionsFixture, type PermissionsFixture, type PermissionTestActor } from '../../permissions/permissions-test-fixture';
 import { withKnowledgeBase } from '../../../../platform/database/resources/transaction';
 import { aiTask, docState, page } from '../../../../platform/database/resources/schema';
-import { insertProseMirrorBlocks, PAGE_BODY_FRAGMENT, prosemirrorDocToYDoc, yStateToProseMirrorDoc } from '../../import-export/y-encoding';
+import { prosemirrorDocToYDoc } from '../../import-export/y-encoding';
 import { refreshPageBlockIndex } from '../../search/indexer';
 import { replaceAuthorizedPageAcl } from '../../permissions';
 import { KnowledgeAccessError } from '../../access';
@@ -237,30 +234,3 @@ test('structured queries return real column metadata and track row disclosures w
   await revoke({ knowledgeBaseId: fixture.alpha.id, pageId: rowId });
   expect((await service.conversations.get(result.actor, result.id)).turns[0]!.status).toBe('unavailable');
 }, 30_000);
-
-test('a committed body receipt survives a marker failure and suggestion acceptance before retry', async () => {
-  const current = (await fixture.tree({ parents: [null], defaultAccess: 'edit' })).root;
-  await seed(current, '当前文档', '原始正文。'); await fixture.drain(); script = () => answer('唯一的 AI 建议内容');
-  const result = await ask(current.pageId, 'document');
-  const save = service.conversations.save;
-  service.conversations.save = async (actor, id, turn) => { if (turn.appliedPageId) throw new Error('simulated marker failure'); await save(actor, id, turn); };
-  try { await expect(service.apply(result.actor, result.id, result.turn.id, current.pageId)).rejects.toThrow('simulated marker failure'); }
-  finally { service.conversations.save = save; }
-  const stored = await withKnowledgeBase(fixture.pool, current.knowledgeBaseId, async db => (await db.select().from(docState).where(eq(docState.pageId, current.pageId)))[0]!);
-  const document = new Y.Doc();
-  try {
-    Y.applyUpdate(document, stored.state);
-    const pm = yStateToProseMirrorDoc(stored.state, knowledgeSchema)!;
-    expect(collectSuggestions(pm)).toHaveLength(1);
-    const accepted = reviewSuggestions(EditorState.create({ doc: pm }), { decision: 'accept' }).doc;
-    const fragment = document.getXmlFragment(PAGE_BODY_FRAGMENT), blocks: Parameters<typeof insertProseMirrorBlocks>[2][number][] = [];
-    accepted.forEach(block => blocks.push(block));
-    document.transact(() => { fragment.delete(0, fragment.length); insertProseMirrorBlocks(fragment, 0, blocks); });
-    await withKnowledgeBase(fixture.pool, current.knowledgeBaseId, db => db.update(docState).set({ state: Buffer.from(Y.encodeStateAsUpdate(document)), stateVector: Buffer.from(Y.encodeStateVector(document)) }).where(eq(docState.pageId, current.pageId)));
-  } finally { document.destroy(); }
-  await service.apply(result.actor, result.id, result.turn.id, current.pageId);
-  const final = await withKnowledgeBase(fixture.pool, current.knowledgeBaseId, async db => (await db.select().from(docState).where(eq(docState.pageId, current.pageId)))[0]!);
-  const pm = yStateToProseMirrorDoc(final.state, knowledgeSchema)!;
-  expect(pm.textContent.match(/唯一的 AI 建议内容/g)).toHaveLength(1); expect(collectSuggestions(pm)).toHaveLength(0);
-  expect((await service.conversations.get(result.actor, result.id)).turns[0]!.appliedPageId).toBe(current.pageId);
-});

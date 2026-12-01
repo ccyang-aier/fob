@@ -1,6 +1,6 @@
 # 评论与文字工具
 
-当前设计：[文档协作](../../docs/document-collaboration.md)、[富内容编辑器](../../docs/editor-rich-content.md)、[导入与移动](../../docs/document-management.md)。
+当前设计：[当前文档阅读](../../docs/document-reading.md)、[富内容编辑器](../../docs/editor-rich-content.md)、[导入与移动](../../docs/document-management.md)。
 
 ## 实现
 

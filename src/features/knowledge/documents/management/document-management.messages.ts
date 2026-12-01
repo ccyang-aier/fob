@@ -7,7 +7,6 @@ export const messages = defineMessages({
   search: ['搜索文件夹…', 'Search folders…'],
   noFolders: ['没有其他可用文件夹', 'No other folders available'],
   noMatches: ['没有匹配的文件夹', 'No matching folders'],
-  unfiled: ['未分类', 'Unfiled'],
   importInto: ['导入到「{folder}」', 'Import into “{folder}”'],
   permissions: ['文档及其子文档将继承目标文件夹的权限，显式设置的文档权限会保留。', 'The document and its children inherit destination folder permissions. Explicit document permissions are retained.'],
   loading: ['正在读取文件夹…', 'Loading folders…'],

@@ -6,18 +6,7 @@ import { withKnowledgeBase } from '../../../platform/database/resources/transact
 import type { ResourceTransaction } from '../../../platform/database/resources/transaction';
 import type { FobIdentity } from '../../../platform/identity/identity';
 import { ResourceRequestError } from '../../../platform/resources/errors';
-import { currentIdentity, requireManager } from '../../../platform/resources/context';
-
-export function requireDirectory(role: MemberRole) {
-  requireManager(role);
-}
-
-export function requireRoleAuthority(actor: MemberRole, target: MemberRole) {
-  requireManager(actor);
-  if (actor !== 'owner' && target === 'owner') {
-    throw new ResourceRequestError('FORBIDDEN', 'This role exceeds your management authority.', 403);
-  }
-}
+import { currentIdentity } from '../../../platform/resources/context';
 
 export interface KnowledgeBaseContext {
   db: ResourceTransaction;
@@ -26,7 +15,7 @@ export interface KnowledgeBaseContext {
   knowledgeBase: typeof knowledgeBase.$inferSelect;
 }
 
-/** Membership mutations lock the knowledgeBase first; every service uses this order. */
+/** Knowledge-base writes lock the knowledge base first; every service uses this order. */
 export function inKnowledgeBase<T>(pool: Pool, identity: FobIdentity, knowledgeBaseId: string, write: boolean, operation: (context: KnowledgeBaseContext) => Promise<T>) {
   return withKnowledgeBase(pool, knowledgeBaseId, async (db) => {
     const actor = await currentIdentity(db, identity, write);

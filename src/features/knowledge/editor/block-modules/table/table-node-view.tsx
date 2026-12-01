@@ -236,7 +236,8 @@ export function TableNodeView({ node, editor, getPos, HTMLAttributes }: NodeView
           style={{ backgroundColor: node.attrs.background ?? undefined }}
         />
       </div>
-      {editor.isEditable && geometry && selection && (active || menu) && visibleSelectionRight > visibleSelectionLeft ? (
+      {editor.isEditable && geometry && selection && (active || menu) && visibleSelectionRight > visibleSelectionLeft &&
+        Number.isFinite(selectionTop) && Number.isFinite(selectionBottom) ? (
         <div className={styles.selectionOutline} data-table-selection contentEditable={false} data-document-export-omit aria-hidden
           style={{
             left: visibleSelectionLeft - 1,

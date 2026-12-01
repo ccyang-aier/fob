@@ -10,7 +10,7 @@ import { knowledgeMessages } from './comments-integration.messages';
 
 import type { ReactNode } from 'react';
 import type { Editor } from '@tiptap/react';
-import type { PageScope, PermissionLevel } from '@fob/shared/knowledge/contracts';
+import type { PageScope } from '@fob/shared/knowledge/contracts';
 import { ChatCircleDots } from '@/components/icons';
 import { PageComments } from '../comments/comments-controller';
 import { usePageCommentThreads } from '../comments/comments-queries';
@@ -64,7 +64,6 @@ export function PageCommentsLayer({
   scope: PageScope;
   knowledgeBaseId: string;
   editor: Editor | null;
-  level: PermissionLevel;
   children: ReactNode;
   railOpen?: boolean;
   onRailOpenChange?: (open: boolean) => void;

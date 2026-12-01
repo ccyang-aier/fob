@@ -8,11 +8,7 @@ import { Window } from 'happy-dom';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
-import * as Y from 'yjs';
-import { ySyncPluginKey } from 'y-prosemirror';
 import { createBlockIdExtension, createKnowledgeExtensions } from '@fob/shared/knowledge/schema';
-import { createPageUndo } from '../../collaboration/page-undo';
-import { pageCollaborationExtension } from '../page-collaboration';
 import { createBlockEditingExtensions } from '.';
 import { currentBlockFormat, insertMathBlock, setBlockFormat } from './format/block-format';
 import type { BlockFormat } from './format/block-format';
@@ -31,8 +27,6 @@ beforeAll(() => {
 });
 
 function mount(html: string, caretAt?: 'start' | 'end'): Editor {
-  const document = new Y.Doc();
-  const pageUndo = createPageUndo({ document, bindingOrigins: [ySyncPluginKey] });
   const host = window.document.createElement('div');
   window.document.body.appendChild(host);
   const editor = new Editor({
@@ -40,7 +34,6 @@ function mount(html: string, caretAt?: 'start' | 'end'): Editor {
     extensions: [
       ...createKnowledgeExtensions(),
       createBlockIdExtension({ pageId: scope.pageId }),
-      pageCollaborationExtension(document, pageUndo),
       ...createBlockEditingExtensions(),
     ],
   });

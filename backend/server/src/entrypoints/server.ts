@@ -11,7 +11,6 @@ import type { FobServiceConfig } from '../platform/runtime/config';
 import { createFobAuth, createFobAuthRoutes, createSmtpAuthEmailTransport } from '../platform/identity';
 import { createKnowledgeRequestAuthenticator } from '../modules/knowledge/access';
 import { createVerificationEmailTransport } from '../platform/identity/email';
-import { createKnowledgeOrganizationRoutes, createKnowledgeOrganizationService } from '../modules/knowledge/organization';
 import { createKnowledgeCatalogRoutes, createKnowledgeCatalogService } from '../modules/knowledge/organization';
 import { teamspacePermissionInvalidator } from '../modules/knowledge/permissions/fence';
 import { createKnowledgeApiRoutes, createKnowledgePatRoutes } from '../modules/knowledge/api';
@@ -21,9 +20,7 @@ import { createKnowledgeCheckpointRoutes } from '../modules/knowledge/api/checkp
 import { createDocumentCollaborationRoutes } from '../modules/knowledge/documents/http';
 import { createKnowledgeDiscoveryRoutes } from '../modules/knowledge/discovery/http';
 import { createKnowledgeNotificationRoutes } from '../modules/knowledge/notifications';
-import { createKnowledgeTemplateRoutes } from '../modules/knowledge/templates';
 import { createKnowledgeSubscriptionRoutes } from '../modules/knowledge/subscriptions';
-import { bindKnowledgeStreamingTasks, createKnowledgeStreamingTasks } from '../modules/knowledge/ai';
 import { createFobModelGateway, fobModelGatewayOptions } from '../platform/runtime/model-gateway';
 import { createAssistantPreferences } from '../modules/knowledge/ai/assistant/preferences';
 import { createAssistantService } from '../modules/knowledge/ai/assistant/service';
@@ -31,10 +28,8 @@ import { createAssistantRoutes } from '../modules/knowledge/ai/assistant/http';
 import { withKnowledgeBase } from '../platform/database/resources/transaction';
 import { aiTask, aiUsage } from '../platform/database/resources/schema';
 import { subscribeFobKnowledgeEvents } from '../platform/runtime/knowledge-events';
-import { createPageCollaborationListener } from '../modules/knowledge/collaboration/page-collaboration-bun';
-import { revalidatePageConnections } from '../modules/knowledge/collaboration/page-collaboration-server';
-import { createKnowledgeBaseEventRuntime } from '../modules/knowledge/collaboration/events';
-import { pageCheckpointExtension } from '../modules/knowledge/collaboration/checkpoints';
+import { createKnowledgeHttpListener } from '../modules/knowledge/events/http-listener';
+import { createKnowledgeBaseEventRuntime } from '../modules/knowledge/events/channel';
 import { createKnowledgeMcpAuthorizationRoutes } from '../modules/knowledge/mcp/oauth';
 import { createKnowledgeMcpRequestHandler } from '../modules/knowledge/mcp/server';
 import { handleKnowledgeMcpOnBun } from '../modules/knowledge/mcp/bun-adapter';
@@ -57,7 +52,7 @@ export interface FobServiceRuntime {
 /**
  * The single-process composition behind the shared HTTP listener (Z03): one
  * Bun socket hosts the auth routes, the organization API, the per-knowledgeBase
- * tRPC boundary, the MCP endpoint and the collaboration WebSocket upgrades.
+ * tRPC boundary, the MCP endpoint and knowledge-base metadata notifications.
  * Dedicated-role deployments reuse the same factories with narrower roles.
  */
 export async function startFobService(config: FobServiceConfig, environment: NodeJS.ProcessEnv = process.env): Promise<FobServiceRuntime> {
@@ -77,11 +72,8 @@ export async function startFobService(config: FobServiceConfig, environment: Nod
   bindKnowledgeAssetStorage(config.roles.includes('api') && config.storage ? createKnowledgeAssetStorage(config.storage) : undefined);
   const externalOrigin = new URL(config.auth.baseUrl).origin;
   const events = createKnowledgeBaseEventRuntime({ authenticator });
-  let activeCollaboration: ReturnType<typeof createPageCollaborationListener> | undefined;
-  const revalidateConnections = async (knowledgeBaseId: string) => { if (activeCollaboration) await revalidatePageConnections(activeCollaboration.hocuspocus, { authenticator, pool }, knowledgeBaseId); };
   const eventRelay = config.redisUrl ? await subscribeFobKnowledgeEvents(config.redisUrl,
-    ({ knowledgeBaseId, event }) => { events.hub.publish(knowledgeBaseId, event); if (event.type === 'acl.changed' || event.type === 'page.deleted') void revalidateConnections(knowledgeBaseId); }) : undefined;
-  const checkpoints = config.roles.includes('collab') ? pageCheckpointExtension({ pool }) : undefined;
+    ({ knowledgeBaseId, event }) => events.hub.publish(knowledgeBaseId, event)) : undefined;
   const app = new Hono();
   app.route('/', createRichContentRoutes({ authenticator, trustedOrigins: auth.options.trustedOrigins as string[] }));
   app.route('/', createModelCatalogRoutes(createModelCatalogRepository(pool), auth.options.trustedOrigins as string[]));
@@ -91,36 +83,27 @@ export async function startFobService(config: FobServiceConfig, environment: Nod
   const socketTickets = createFobSocketTickets();
   app.route('/', createFobAuthRoutes(auth, (context) => context.env.clientAddress as string, socketTickets));
   app.route('/', createRewardsRoutes(auth, createRewardsService(pool)));
-  app.route('/', createKnowledgeOrganizationRoutes(auth, createKnowledgeOrganizationService(pool)));
   app.route('/', createKnowledgeCatalogRoutes(auth, createKnowledgeCatalogService(pool, { permissions: teamspacePermissionInvalidator })));
   app.route('/', createKnowledgeApiRoutes({ auth, pool }));
   app.route('/', createKnowledgePatRoutes({ auth, pool }));
   app.route('/', createKnowledgeMcpAuthorizationRoutes({ auth, pool, externalOrigin }));
-  app.route('/', createKnowledgeCheckpointRoutes({ auth, pool, checkpoints }));
-  app.route('/', createDocumentCollaborationRoutes({ auth, pool, publicationSecret: config.auth.secret, onPermissionsChanged: revalidateConnections }));
+  app.route('/', createKnowledgeCheckpointRoutes({ auth, pool }));
+  app.route('/', createDocumentCollaborationRoutes({ auth, pool, publicationSecret: config.auth.secret }));
   app.route('/', createKnowledgeDiscoveryRoutes({ authenticator, pool, trustedOrigins: auth.options.trustedOrigins as string[] }));
   app.route('/', createKnowledgeNotificationRoutes({ authenticator, pool, trustedOrigins: auth.options.trustedOrigins as string[] }));
-  app.route('/', createKnowledgeTemplateRoutes({ authenticator, pool, trustedOrigins: auth.options.trustedOrigins as string[] }));
   app.route('/', createKnowledgeSubscriptionRoutes({ authenticator, pool, trustedOrigins: auth.options.trustedOrigins as string[] }));
 
-  let mcp: ReturnType<typeof createKnowledgeMcpRequestHandler> | undefined;
-  const listener = createPageCollaborationListener({ authenticator, pool }, {
+  const mcp = config.roles.includes('mcp') ? createKnowledgeMcpRequestHandler({ authenticator, pool, oauth: { externalOrigin } }) : undefined;
+  const listener = createKnowledgeHttpListener({
     socketTickets,
     port: config.port,
     hostname: config.hostname,
     events: events.channel,
-    ...(config.redisUrl ? { broadcast: { redisUrl: config.redisUrl } } : {}),
-    ...(checkpoints ? { checkpoints } : {}),
     http: async (request, clientAddress) => {
       if (mcp && mcpPathPattern.test(new URL(request.url).pathname)) return handleKnowledgeMcpOnBun(mcp, request);
       return app.fetch(request, { clientAddress });
     },
   });
-  activeCollaboration = listener;
-  if (config.roles.includes('mcp')) mcp = createKnowledgeMcpRequestHandler({ authenticator, pool, hocuspocus: listener.hocuspocus, oauth: { externalOrigin } });
-  // J04: bind the streaming AI task service to the tRPC registry. Without
-  // model credentials the gateway holds no platform binding and aiTask.*
-  // answers SERVICE_UNAVAILABLE by design.
   if (config.roles.includes('api')) {
     const preferences = createAssistantPreferences({ pool, key: createHash('sha256').update(`fob:model-credentials:${config.auth.secret}`).digest(), platform: fobModelGatewayOptions(config).platform, ollamaEndpoint: config.models.ollamaEndpoint });
     const gateway = createFobModelGateway(config, { credentials: preferences.credentials, resolveProvider: preferences.connections.definition, onCall: async record => {
@@ -129,13 +112,7 @@ export async function startFobService(config: FobServiceConfig, environment: Nod
         await db.insert(aiUsage).values({ knowledgeBaseId: record.context.knowledgeBaseId, id: randomUUID(), userId: record.context.userId, taskId: task?.id ?? null, operation: record.operation, status: record.status, tier: record.tier, provider: record.model?.provider ?? null, model: record.model?.model ?? null, inputTokens: record.usage.inputTokens, outputTokens: record.usage.outputTokens, durationMs: Math.round(record.durationMs), errorCode: record.errorCode ?? null });
       });
     } });
-    bindKnowledgeStreamingTasks(createKnowledgeStreamingTasks({
-      pool,
-      gateway,
-      hocuspocus: config.roles.includes('collab') ? listener.hocuspocus : undefined,
-      resolveSettings: (knowledgeBaseId, userId) => preferences.resolve({ knowledgeBaseId, userId }),
-    }));
-    app.route('/', createAssistantRoutes({ authenticator, trustedOrigins: auth.options.trustedOrigins as string[], service: createAssistantService({ pool, gateway, preferences, hocuspocus: config.roles.includes('collab') ? listener.hocuspocus : undefined }) }));
+    app.route('/', createAssistantRoutes({ authenticator, trustedOrigins: auth.options.trustedOrigins as string[], service: createAssistantService({ pool, gateway, preferences }) }));
   }
   const worker = config.roles.includes('worker') ? await startFobKnowledgeWorker(config) : undefined;
   console.log(`Fob service ready on http://${config.hostname}:${listener.port} (roles: ${config.roles.join(',')})`);
@@ -145,6 +122,7 @@ export async function startFobService(config: FobServiceConfig, environment: Nod
       await worker?.close();
       await documentPdf.close();
       await eventRelay?.close();
+      await mcp?.close();
       await listener.close();
       await pool.end();
     },

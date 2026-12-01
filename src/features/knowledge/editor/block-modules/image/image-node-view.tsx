@@ -15,7 +15,7 @@ import { GraphicBlockResize } from '../rich-content/frame/graphic-resize';
 import styles from './image.module.css';
 
 export function ImageNodeView(
-  props: NodeViewProps & { localKnowledgeBaseId?: string; knowledgeBaseId?: string },
+  props: NodeViewProps & { knowledgeBaseId?: string },
 ) {
   return (
     <MediaBlockView

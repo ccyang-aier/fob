@@ -6,11 +6,9 @@
 .leading, .actions { display: flex; align-items: center; min-width: 0; }
 .leading { gap: 4px; }
 .actions { flex: none; gap: 9px; }
-.presence { display:flex; align-items:center; flex:none; }
 .iconButton, .moreButton { display: grid; flex: none; place-items: center; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .iconButton:disabled { opacity:.4; cursor:default; }
 .iconButton { width: 28px; height: 32px; border-radius: 6px; }
-.avatar { display: grid; flex: none; width: 30px; height: 30px; place-items: center; border-radius: 50%; background: #3034ed; color: white; font-size: 15px; font-weight: 500; }
 .outlineButton { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .shareButton { height:30px; padding-inline:8px; border-radius:6px; border-color:#d6deea; box-shadow:0 1px 2px rgb(0 0 0 / 10%); font-weight:600; font-size:14px; }
 .createButton { padding-inline: 7px; }
@@ -22,11 +20,11 @@
 .shareDescription { padding: 0 7px 8px; color: var(--muted-strong); font-size: 12px; line-height: 1.5; }
 .shareStatus { padding: 5px 7px; color: #0869cf; font-size: 12px; }
 .shareStatus[data-status=failed] { color: var(--err-ink); }
-@media (max-width: 700px) { .header { height: 48px; padding: 0 12px; gap: 8px; } .leading { gap: 3px; } .actions { gap: 4px; } .avatar { display: none; } .outlineButton { padding: 0 7px; font-size: 12px; } .outlineButton svg { width: 15px; } }
+@media (max-width: 700px) { .header { height: 48px; padding: 0 12px; gap: 8px; } .leading { gap: 3px; } .actions { gap: 4px; } .outlineButton { padding: 0 7px; font-size: 12px; } .outlineButton svg { width: 15px; } }
 @media (max-width: 540px) { .createLabel { display: none; } .createButton { width: 32px; padding: 0; } }
 @media (max-width: 380px) { .header { padding-inline: 8px; gap: 6px; } }
 
-@container (max-width:620px) { .header{gap:8px;padding-left:12px}.actions{gap:4px}.avatar{display:none}.outlineButton{padding-inline:6px;font-size:12px} }
+@container (max-width:620px) { .header{gap:8px;padding-left:12px}.actions{gap:4px}.outlineButton{padding-inline:6px;font-size:12px} }
 @container (max-width:430px) { .createLabel{display:none}.createButton{width:28px;padding:0} }
 @container (max-width:330px) { .header{padding-left:8px;gap:4px}.leading{gap:2px} }
 @media (prefers-reduced-motion:reduce) { .readingTitle { transform:none; transition:none; } }

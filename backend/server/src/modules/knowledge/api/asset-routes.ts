@@ -4,6 +4,7 @@ import { KnowledgeAssetError } from '../assets/errors';
 import { knowledgeAssetStorage } from '../assets/runtime';
 import { confirmKnowledgeBaseAssetUpload, prepareKnowledgeBaseAssetUpload, presignKnowledgeBaseAssetDownload } from '../assets/service';
 import { knowledgeMutation, knowledgeQuery } from './procedures';
+import { requireKnowledgeMaintainer } from '../access/maintenance';
 
 async function guarded<T>(operation: () => Promise<T>): Promise<T> {
   try { return await operation(); }
@@ -21,13 +22,17 @@ async function guarded<T>(operation: () => Promise<T>): Promise<T> {
 export const knowledgeAssetRouterRecord = {
   prepare: knowledgeMutation({
     input: assetUploadInputSchema.omit({ userId: true }), scopes: ['read', 'write'],
-    resolve: ({ ctx, input }) => guarded(() => ctx.withResource((db, authority) =>
-      prepareKnowledgeBaseAssetUpload(knowledgeAssetStorage(), db, { ...input, userId: authority.userId }))),
+    resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
+      await requireKnowledgeMaintainer(db, authority);
+      return prepareKnowledgeBaseAssetUpload(knowledgeAssetStorage(), db, { ...input, userId: authority.userId });
+    })),
   }),
   confirm: knowledgeMutation({
     input: assetUploadInputSchema.omit({ userId: true }), scopes: ['read', 'write'],
-    resolve: ({ ctx, input }) => guarded(() => ctx.withResource((db, authority) =>
-      confirmKnowledgeBaseAssetUpload(knowledgeAssetStorage(), db, { ...input, userId: authority.userId }))),
+    resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
+      await requireKnowledgeMaintainer(db, authority);
+      return confirmKnowledgeBaseAssetUpload(knowledgeAssetStorage(), db, { ...input, userId: authority.userId });
+    })),
   }),
   download: knowledgeQuery({
     input: assetDownloadInputSchema.omit({ userId: true }), scopes: ['read'],

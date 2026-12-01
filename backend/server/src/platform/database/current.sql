@@ -308,22 +308,6 @@ CREATE TABLE "resources"."document_edit" (
 	CONSTRAINT "document_edit_knowledge_base_id_id_pk" PRIMARY KEY("knowledge_base_id","id")
 );
 
-CREATE TABLE "resources"."document_invitation" (
-	"knowledge_base_id" uuid NOT NULL,
-	"id" uuid NOT NULL,
-	"page_id" uuid NOT NULL,
-	"email" varchar(320) NOT NULL,
-	"token_hash" varchar(64) NOT NULL,
-	"level" "resources"."permission_level" DEFAULT 'view' NOT NULL,
-	"invited_by" uuid NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"accepted_at" timestamp with time zone,
-	"revoked_at" timestamp with time zone,
-	CONSTRAINT "document_invitation_knowledge_base_id_id_pk" PRIMARY KEY("knowledge_base_id","id"),
-	CONSTRAINT "document_invitation_token_valid" CHECK ("resources"."document_invitation"."token_hash" ~ '^[a-f0-9]{64}$')
-);
-
 CREATE TABLE "resources"."document_like" (
 	"knowledge_base_id" uuid NOT NULL,
 	"page_id" uuid NOT NULL,
@@ -370,27 +354,6 @@ CREATE TABLE "resources"."knowledge_base" (
 	CONSTRAINT "knowledge_base_name_not_empty" CHECK (length(btrim("resources"."knowledge_base"."name")) > 0)
 );
 
-CREATE TABLE "resources"."knowledge_base_invitation" (
-	"knowledge_base_id" uuid NOT NULL,
-	"id" uuid NOT NULL,
-	"email" text NOT NULL,
-	"role" "resources"."member_role" NOT NULL,
-	"token_hash" varchar(64) NOT NULL,
-	"invited_by" uuid NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"accepted_at" timestamp with time zone,
-	"accepted_by" uuid,
-	"revoked_at" timestamp with time zone,
-	CONSTRAINT "knowledge_base_invitation_knowledge_base_id_id_pk" PRIMARY KEY("knowledge_base_id","id"),
-	CONSTRAINT "knowledge_base_invitation_token_unique" UNIQUE("knowledge_base_id","token_hash"),
-	CONSTRAINT "knowledge_base_invitation_role" CHECK ("resources"."knowledge_base_invitation"."role" <> 'owner'),
-	CONSTRAINT "knowledge_base_invitation_email" CHECK ("resources"."knowledge_base_invitation"."email" = lower(btrim("resources"."knowledge_base_invitation"."email")) AND position('@' IN "resources"."knowledge_base_invitation"."email") > 1),
-	CONSTRAINT "knowledge_base_invitation_token_hash" CHECK ("resources"."knowledge_base_invitation"."token_hash" ~ '^[a-f0-9]{64}$'),
-	CONSTRAINT "knowledge_base_invitation_expiry" CHECK ("resources"."knowledge_base_invitation"."expires_at" > "resources"."knowledge_base_invitation"."created_at"),
-	CONSTRAINT "knowledge_base_invitation_state" CHECK (("resources"."knowledge_base_invitation"."accepted_at" IS NULL OR "resources"."knowledge_base_invitation"."revoked_at" IS NULL) AND ("resources"."knowledge_base_invitation"."accepted_by" IS NULL OR "resources"."knowledge_base_invitation"."accepted_at" IS NOT NULL))
-);
-
 CREATE TABLE "resources"."knowledge_base_ai_credential" (
 	"knowledge_base_id" uuid NOT NULL,
 	"id" uuid NOT NULL,
@@ -413,25 +376,6 @@ CREATE TABLE "resources"."knowledge_subscription" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "knowledge_subscription_knowledge_base_id_id_pk" PRIMARY KEY("knowledge_base_id","id"),
 	CONSTRAINT "knowledge_subscription_one_target" CHECK (num_nonnulls("resources"."knowledge_subscription"."page_id", "resources"."knowledge_subscription"."teamspace_id") = 1)
-);
-
-CREATE TABLE "resources"."knowledge_template" (
-	"knowledge_base_id" uuid NOT NULL,
-	"id" uuid NOT NULL,
-	"source_page_id" uuid NOT NULL,
-	"name" varchar(120) NOT NULL,
-	"description" text DEFAULT '' NOT NULL,
-	"title" varchar(500) NOT NULL,
-	"icon" varchar(200),
-	"cover" varchar(2048),
-	"document" jsonb NOT NULL,
-	"created_by" uuid NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "knowledge_template_knowledge_base_id_id_pk" PRIMARY KEY("knowledge_base_id","id"),
-	CONSTRAINT "knowledge_template_name_valid" CHECK (length(btrim("resources"."knowledge_template"."name")) BETWEEN 1 AND 120),
-	CONSTRAINT "knowledge_template_description_valid" CHECK (length("resources"."knowledge_template"."description") <= 1000),
-	CONSTRAINT "knowledge_template_document_valid" CHECK (jsonb_typeof("resources"."knowledge_template"."document") = 'object' AND "resources"."knowledge_template"."document"->>'type' = 'doc')
 );
 
 CREATE TABLE "resources"."knowledge_base_member" (
@@ -641,8 +585,6 @@ ALTER TABLE "resources"."doc_checkpoint" ADD CONSTRAINT "doc_checkpoint_page_fk"
 ALTER TABLE "resources"."doc_state" ADD CONSTRAINT "doc_state_page_fk" FOREIGN KEY ("knowledge_base_id","page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."document_edit" ADD CONSTRAINT "document_edit_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE set null ON UPDATE no action;
 ALTER TABLE "resources"."document_edit" ADD CONSTRAINT "document_edit_page_fk" FOREIGN KEY ("knowledge_base_id","page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
-ALTER TABLE "resources"."document_invitation" ADD CONSTRAINT "document_invitation_invited_by_user_id_fk" FOREIGN KEY ("invited_by") REFERENCES "auth"."user"("id") ON DELETE no action ON UPDATE no action;
-ALTER TABLE "resources"."document_invitation" ADD CONSTRAINT "document_invitation_page_fk" FOREIGN KEY ("knowledge_base_id","page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."document_like" ADD CONSTRAINT "document_like_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."document_like" ADD CONSTRAINT "document_like_page_fk" FOREIGN KEY ("knowledge_base_id","page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."document_visit" ADD CONSTRAINT "document_visit_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;
@@ -650,15 +592,10 @@ ALTER TABLE "resources"."document_visit" ADD CONSTRAINT "document_visit_page_fk"
 ALTER TABLE "resources"."group" ADD CONSTRAINT "group_knowledge_base_id_knowledge_base_id_fk" FOREIGN KEY ("knowledge_base_id") REFERENCES "resources"."knowledge_base"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."group_member" ADD CONSTRAINT "group_member_group_fk" FOREIGN KEY ("knowledge_base_id","group_id") REFERENCES "resources"."group"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."group_member" ADD CONSTRAINT "group_member_membership_fk" FOREIGN KEY ("knowledge_base_id","user_id") REFERENCES "resources"."knowledge_base_member"("knowledge_base_id","user_id") ON DELETE cascade ON UPDATE no action;
-ALTER TABLE "resources"."knowledge_base_invitation" ADD CONSTRAINT "knowledge_base_invitation_invited_by_user_id_fk" FOREIGN KEY ("invited_by") REFERENCES "auth"."user"("id") ON DELETE no action ON UPDATE no action;
-ALTER TABLE "resources"."knowledge_base_invitation" ADD CONSTRAINT "knowledge_base_invitation_accepted_by_user_id_fk" FOREIGN KEY ("accepted_by") REFERENCES "auth"."user"("id") ON DELETE set null ON UPDATE no action;
-ALTER TABLE "resources"."knowledge_base_invitation" ADD CONSTRAINT "knowledge_base_invitation_library_fk" FOREIGN KEY ("knowledge_base_id") REFERENCES "resources"."knowledge_base"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_base_ai_credential" ADD CONSTRAINT "kb_ai_credential_base_fk" FOREIGN KEY ("knowledge_base_id") REFERENCES "resources"."knowledge_base"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_subscription" ADD CONSTRAINT "knowledge_subscription_member_fk" FOREIGN KEY ("knowledge_base_id","user_id") REFERENCES "resources"."knowledge_base_member"("knowledge_base_id","user_id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_subscription" ADD CONSTRAINT "knowledge_subscription_page_fk" FOREIGN KEY ("knowledge_base_id","page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_subscription" ADD CONSTRAINT "knowledge_subscription_folder_fk" FOREIGN KEY ("knowledge_base_id","teamspace_id") REFERENCES "resources"."teamspace"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
-ALTER TABLE "resources"."knowledge_template" ADD CONSTRAINT "knowledge_template_created_by_user_id_fk" FOREIGN KEY ("created_by") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;
-ALTER TABLE "resources"."knowledge_template" ADD CONSTRAINT "knowledge_template_source_fk" FOREIGN KEY ("knowledge_base_id","source_page_id") REFERENCES "resources"."page"("knowledge_base_id","id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_base_member" ADD CONSTRAINT "knowledge_base_member_knowledge_base_id_knowledge_base_id_fk" FOREIGN KEY ("knowledge_base_id") REFERENCES "resources"."knowledge_base"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."knowledge_base_member" ADD CONSTRAINT "knowledge_base_member_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."user"("id") ON DELETE cascade ON UPDATE no action;
 ALTER TABLE "resources"."model_credential" ADD CONSTRAINT "model_credential_knowledge_base_id_knowledge_base_id_fk" FOREIGN KEY ("knowledge_base_id") REFERENCES "resources"."knowledge_base"("id") ON DELETE cascade ON UPDATE no action;
@@ -705,15 +642,11 @@ CREATE INDEX "comment_author_idx" ON "resources"."comment" USING btree ("author_
 CREATE INDEX "comment_thread_page_idx" ON "resources"."comment_thread" USING btree ("knowledge_base_id","page_id","status");
 CREATE INDEX "doc_checkpoint_page_time_idx" ON "resources"."doc_checkpoint" USING btree ("knowledge_base_id","page_id","created_at");
 CREATE INDEX "document_edit_recent_idx" ON "resources"."document_edit" USING btree ("knowledge_base_id","page_id","created_at","id");
-CREATE INDEX "document_invitation_page_idx" ON "resources"."document_invitation" USING btree ("knowledge_base_id","page_id");
 CREATE INDEX "document_visit_recent_idx" ON "resources"."document_visit" USING btree ("knowledge_base_id","page_id","last_viewed_at","user_id");
 CREATE INDEX "group_member_user_idx" ON "resources"."group_member" USING btree ("knowledge_base_id","user_id");
-CREATE UNIQUE INDEX "knowledge_base_invitation_pending_email_idx" ON "resources"."knowledge_base_invitation" USING btree ("knowledge_base_id","email") WHERE "resources"."knowledge_base_invitation"."accepted_at" IS NULL AND "resources"."knowledge_base_invitation"."revoked_at" IS NULL;
-CREATE INDEX "knowledge_base_invitation_expiry_idx" ON "resources"."knowledge_base_invitation" USING btree ("knowledge_base_id","expires_at");
 CREATE UNIQUE INDEX "knowledge_subscription_page_unique" ON "resources"."knowledge_subscription" USING btree ("knowledge_base_id","user_id","page_id") WHERE "resources"."knowledge_subscription"."page_id" IS NOT NULL;
 CREATE UNIQUE INDEX "knowledge_subscription_folder_unique" ON "resources"."knowledge_subscription" USING btree ("knowledge_base_id","user_id","teamspace_id") WHERE "resources"."knowledge_subscription"."teamspace_id" IS NOT NULL;
 CREATE INDEX "knowledge_subscription_target_idx" ON "resources"."knowledge_subscription" USING btree ("knowledge_base_id","page_id","teamspace_id");
-CREATE INDEX "knowledge_template_source_idx" ON "resources"."knowledge_template" USING btree ("knowledge_base_id","source_page_id");
 CREATE INDEX "member_user_idx" ON "resources"."knowledge_base_member" USING btree ("user_id","knowledge_base_id");
 CREATE INDEX "model_credential_user_idx" ON "resources"."model_credential" USING btree ("user_id");
 CREATE INDEX "notification_user_time_idx" ON "resources"."notification" USING btree ("knowledge_base_id","user_id","created_at");

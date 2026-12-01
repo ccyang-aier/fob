@@ -22,7 +22,9 @@ import type { Root } from 'react-dom/client';
 import { Editor, getSchema } from '@tiptap/core';
 import type { JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { CellSelection } from '@tiptap/pm/tables';
 import { EditorContent } from '@tiptap/react';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   createBlockIdExtension,
   createKnowledgeExtensions,
@@ -100,7 +102,7 @@ function mountEditor(): Mounted {
   });
   // The React shell that activates ReactNodeViewRenderer's portals.
   const root: Root = createRoot(container as unknown as HTMLElement);
-  root.render(createElement(EditorContent, { editor }));
+  root.render(createElement(TooltipProvider, null, createElement(EditorContent, { editor })));
   return {
     editor,
     dispose: () => {
@@ -435,34 +437,42 @@ describe('table NodeView', () => {
         await settle();
 
         const tableEl = editor.view.dom.querySelector('table[data-node-view-content]');
-        expect(tableEl).not.toBeNull();
+        expect(Boolean(tableEl)).toBe(true);
         expect(tableEl!.querySelectorAll('tr')).toHaveLength(2);
         expect(tableEl!.querySelectorAll('td')).toHaveLength(4);
 
+        // Happy DOM does not lay out tables. Supply the viewport and each column's bounds.
+        const shell = tableEl!.parentElement!;
+        Object.defineProperty(shell, 'clientWidth', { value: 320 });
+        tableEl!.getBoundingClientRect = () => new window.DOMRect(0, 0, 320, 72) as DOMRect;
+        tableEl!.querySelectorAll('col').forEach((column, index) => {
+          column.getBoundingClientRect = () => new window.DOMRect(index * 160, 0, 160, 72) as DOMRect;
+        });
+        shell.dispatchEvent(new window.Event('scroll') as unknown as Event);
         caretInText(editor, 'R1C1');
         await settle();
-        expect(editor.view.dom.querySelector('[aria-label="表格行列控制"]')).toBeNull();
+        const wrapper = tableEl!.closest('[data-fob-node="table"]')!;
+        expect(wrapper.hasAttribute('data-active')).toBe(false);
         tableEl!.dispatchEvent(
           new window.PointerEvent('pointerdown', { bubbles: true }) as unknown as Event,
         );
         await settle();
+        expect(wrapper.getAttribute('data-active')).toBe('true');
         const controls = editor.view.dom.querySelector('[aria-label="表格行列控制"]');
-        expect(controls).not.toBeNull();
-        expect(controls!.querySelector('button[aria-label="第 1 行操作"]')).not.toBeNull();
-        expect(controls!.querySelector('button[aria-label="第 1 列操作"]')).not.toBeNull();
-        expect(controls!.querySelector('button[aria-label="选择整个表格"]')).not.toBeNull();
+        expect(Boolean(controls?.querySelector('button[aria-label="第 1 行操作"]'))).toBe(true);
+        expect(Boolean(controls?.querySelector('button[aria-label="第 1 列操作"]'))).toBe(true);
+        expect(Boolean(controls?.querySelector('button[aria-label="添加行"]'))).toBe(true);
+        expect(Boolean(controls?.querySelector('button[aria-label="添加列"]'))).toBe(true);
 
-        const corner = controls!.querySelector('button[aria-label="选择整个表格"]')!;
-        expect(corner.getAttribute('aria-pressed')).toBe('false');
         const tablePos = tableNodeAt(editor.state.selection.$from)!.pos;
         editor.view.dispatch(selectTableAxis(editor.state, tablePos, 'table', 0)!);
         await settle();
-        expect(corner.getAttribute('aria-pressed')).toBe('true');
-        expect(corner.hasAttribute('data-selected')).toBe(true);
+        let selection = editor.state.selection;
+        expect(selection instanceof CellSelection && selection.isRowSelection() && selection.isColSelection()).toBe(true);
         editor.view.dispatch(selectTableAxis(editor.state, tablePos, 'column', 0)!);
         await settle();
-        expect(corner.getAttribute('aria-pressed')).toBe('false');
-        expect(corner.hasAttribute('data-selected')).toBe(false);
+        selection = editor.state.selection;
+        expect(selection instanceof CellSelection && !selection.isRowSelection() && selection.isColSelection()).toBe(true);
         caretInText(editor, 'R1C1');
 
         editor.commands.command(insertRowBelow);
@@ -485,7 +495,7 @@ describe('table NodeView', () => {
           new window.PointerEvent('pointerdown', { bubbles: true }),
         );
         await settle();
-        expect(editor.view.dom.querySelector('[aria-label="表格行列控制"]')).toBeNull();
+        expect(wrapper.hasAttribute('data-active')).toBe(false);
       } finally {
         dispose();
       }

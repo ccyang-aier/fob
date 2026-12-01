@@ -54,14 +54,9 @@ function WorkbenchChrome() {
     return () => { narrow.removeEventListener('change', collapseOnNarrowScreen); window.removeEventListener(KNOWLEDGE_NAVIGATED, collapseOnNarrowScreen); };
   }, []);
   const settingsSection = useSettingsSection();
-  const { scopeKey, status, selectedKnowledgeBase } = useKnowledgeBaseResources();
-  const allowMembers = selectedKnowledgeBase?.source !== 'local';
-  const [view, setView, settingsOpen, navigation, search] = useWorkbenchView(scopeKey, allowMembers);
-  const tabs = useWorkbenchTabs(scopeKey, view, search, identity.status !== 'checking' && status !== 'loading' && sessionStatus.ready, startupEntry, allowMembers);
-  const activeKnowledge = tabs.tabs.find(tab => tab.key === tabs.active && tab.view === 'knowledge');
-  const [lastKnowledgeKey, setLastKnowledgeKey] = useState<string | null>(null);
-  if (activeKnowledge && lastKnowledgeKey !== activeKnowledge.key) setLastKnowledgeKey(activeKnowledge.key);
-  const navigationOwner = activeKnowledge?.key ?? tabs.tabs.find(tab => tab.key === lastKnowledgeKey && tab.view === 'knowledge')?.key ?? tabs.tabs.find(tab => tab.view === 'knowledge')?.key;
+  const { scopeKey, status } = useKnowledgeBaseResources();
+  const [view, setView, settingsOpen, navigation, search] = useWorkbenchView(scopeKey);
+  const tabs = useWorkbenchTabs(scopeKey, view, search, identity.status !== 'checking' && status !== 'loading' && sessionStatus.ready, startupEntry);
   const expandSidebar = useCallback(() => setSidebarCollapsed(false), []);
   const frameRef = useRef<HTMLDivElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
@@ -80,20 +75,19 @@ function WorkbenchChrome() {
   }, []);
   function changeView(next: WorkbenchView) {
     if (next === 'settings') setView(next);
-    else if (next === 'knowledge' && navigationOwner) tabs.activate(navigationOwner);
-    else tabs.open(next);
+    else if (settingsOpen) closeSettings();
   }
   return <KnowledgeNavigationProvider onExpand={expandSidebar}><TooltipProvider>
     <CompanionContextBridge />
     <div className="h-dvh w-full py-[var(--win-frame-inset)] pl-[var(--win-frame-inset)]">
       <div ref={frameRef} className={`${styles.frame} flex h-full w-full min-h-[320px] flex-col overflow-hidden text-[var(--ink)] shadow-[var(--win-shadow)]`}>
         <div className="flex min-h-0 flex-1">
-          <div className={`${styles.navigation} flex shrink-0`}><NavigationSidebar open={!sidebarCollapsed} onCollapse={() => setSidebarCollapsed(true)} onExpand={() => setSidebarCollapsed(false)} view={view} onViewChange={changeView} onKnowledgeBaseChange={() => {}} /></div>
+          <div className={`${styles.navigation} flex shrink-0`}><NavigationSidebar open={!sidebarCollapsed} onCollapse={() => setSidebarCollapsed(true)} onExpand={() => setSidebarCollapsed(false)} onViewChange={changeView} onKnowledgeBaseChange={() => {}} /></div>
           {!sidebarCollapsed && <button type="button" className={styles.navigationScrim} aria-label={t('收起主导航')} onClick={() => setSidebarCollapsed(true)} />}
           <div ref={workspaceRef} className={styles.workspace}>
             <div className={styles.systemBar}><SystemBar onNavigate={changeView} navigation={navigation} splitRatio={splitHeaders?.ratio} secondary={tabs.ready && splitHeaders ? renderTabBar(tabs.tabs.filter(tab => tab.key === splitHeaders.right), splitHeaders.right, true) : undefined}>{tabs.ready ? splitHeaders ? renderTabBar(tabs.tabs.filter(tab => tab.key !== splitHeaders.right), tabs.active === splitHeaders.right ? splitHeaders.left : tabs.active) : renderTabBar() : <div className="flex-1" />}</SystemBar></div>
             <main className={styles.content}>
-              {tabs.ready && <WorkbenchPanels tabs={tabs.tabs} active={tabs.active} split={tabs.split} navigationOwner={navigationOwner} onActivateNavigation={tabs.activate} onReportDocument={tabs.reportDocument} onReportTitle={tabs.reportTitle} onSplitDocument={tabs.splitTab} onTogglePin={tabs.pin} onResizeSplit={tabs.resizeSplit} />}
+              {tabs.ready && <WorkbenchPanels tabs={tabs.tabs} active={tabs.active} split={tabs.split} onActivateNavigation={tabs.activate} onReportDocument={tabs.reportDocument} onReportTitle={tabs.reportTitle} onSplitDocument={tabs.splitTab} onTogglePin={tabs.pin} onResizeSplit={tabs.resizeSplit} />}
             </main>
           </div>
         </div>

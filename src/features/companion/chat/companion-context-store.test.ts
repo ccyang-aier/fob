@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createCompanionContextStore, emptyCompanionContext, type CompanionWorkspaceContext } from './companion-context-store';
 
 const workspace = (userId = 'alice', knowledgeBaseId = 'library-a'): CompanionWorkspaceContext => ({ status: 'ready', userId, knowledgeBaseId, knowledgeBaseName: knowledgeBaseId, canConfigureAI: false });
-const document = (userId = 'alice', knowledgeBaseId = 'library-a', pageId = 'page-a') => ({ userId, knowledgeBaseId, document: { pageId, title: pageId, editable: true } });
+const document = (userId = 'alice', knowledgeBaseId = 'library-a', pageId = 'page-a') => ({ userId, knowledgeBaseId, document: { pageId, title: pageId } });
 
 test('permission changes publish a new snapshot even within the same account and library', () => {
   const store = createCompanionContextStore(), owner = Symbol(); let notifications = 0;
@@ -55,9 +55,9 @@ test('stale effect cleanup cannot remove a newer publication from the same owner
   expect(store.getSnapshot().document?.pageId).toBe('page-b');
 });
 
-test('local, checking, failed and signed-out scopes never expose a server document', () => {
+test('checking, failed and signed-out scopes never expose a server document', () => {
   const store = createCompanionContextStore(), root = Symbol(); store.document(Symbol(), document());
-  for (const status of ['local', 'checking', 'error', 'signed-out', 'no-knowledge-base'] as const) {
+  for (const status of ['checking', 'error', 'signed-out', 'no-knowledge-base'] as const) {
     store.workspace(root, { ...workspace(), status });
     expect(store.getSnapshot().document).toBeNull();
   }

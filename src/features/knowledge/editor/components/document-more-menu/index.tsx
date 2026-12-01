@@ -30,7 +30,6 @@ import {
   Trash,
   Presentation,
   FolderSimple,
-  SquaresFour,
 } from '@/components/icons';
 import {
   DropdownMenu,
@@ -51,9 +50,8 @@ import { useDocumentNavigation } from '../../document-tools';
 import { DocumentAppearanceMenu } from '../document-appearance/menu';
 import { DocumentStarMenuItem } from '../document-star/menu-item';
 import { SubscriptionMenuItem } from '../../../subscriptions/subscription-menu-item';
-import { SaveTemplateDialog } from '../../../templates/save-template-dialog';
 import { DocumentManagementDialog } from '../../../documents/document-management-dialog';
-import { EditorDocumentImport } from '../../import';
+import { ReplaceDocumentContent } from '../../../documents/import/replace-document-content';
 import {
   documentContent,
   downloadDocument,
@@ -68,7 +66,7 @@ export type DocumentMenuActions = {
   onComments?: () => void;
   onHistory?: () => void;
   onDelete?: () => Promise<void> | void;
-  canImport?: boolean;
+  canReplaceContent?: boolean;
   canMove?: boolean;
 };
 
@@ -107,8 +105,7 @@ export function DocumentMoreMenu({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [templateOpen, setTemplateOpen] = useState(false);
-  const [management, setManagement] = useState<'import' | 'move' | null>(null);
+  const [management, setManagement] = useState<'replace' | 'move' | null>(null);
   const [deleteError, setDeleteError] = useUiMessage(knowledgeMessages, '');
   const action = async (work: () => Promise<void> | void, success: string, failure?: string) => {
     if (busyRef.current) return;
@@ -208,9 +205,6 @@ export function DocumentMoreMenu({
                   <FileCode aria-hidden />
                   {knowledgeT('copyHtml')}
                 </DropdownMenuItem>
-                {actions.target.source === 'local' ? (
-                  <p className={styles.hint}>{knowledgeT('localLinksOnlyWorkInTheBrowserWhere')}</p>
-                ) : null}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DocumentAppearanceMenu triggerClassName={styles.item} />
@@ -230,15 +224,14 @@ export function DocumentMoreMenu({
               starred={starred}
               onToggleStar={onToggleStar}
             />
-            <SubscriptionMenuItem target={{ knowledgeBaseId: actions.target.knowledgeBaseId, pageId: actions.target.pageId }} source={actions.target.source} className={styles.item} />
+            <SubscriptionMenuItem target={{ knowledgeBaseId: actions.target.knowledgeBaseId, pageId: actions.target.pageId }} className={styles.item} />
             <DropdownMenuItem className={styles.item} onSelect={() => setPermissionsOpen(true)}>
               <LockSimple aria-hidden />
               {knowledgeT('permissions')}
             </DropdownMenuItem>
-            <DropdownMenuItem className={styles.item} disabled={actions.target.source !== 'server'} onSelect={() => setStatisticsOpen(true)}>
+            <DropdownMenuItem className={styles.item} onSelect={() => setStatisticsOpen(true)}>
               <ChartBar aria-hidden size={16} />{collaborationT('statistics')}
             </DropdownMenuItem>
-            <DropdownMenuItem className={styles.item} disabled={!editor?.isEditable} onSelect={() => setTemplateOpen(true)}><SquaresFour aria-hidden />{knowledgeT('createTemplate')}</DropdownMenuItem>
             {actions.onComments ? (
               <DropdownMenuItem className={styles.item} onSelect={actions.onComments}>
                 <ChatCircleDots aria-hidden />
@@ -307,9 +300,9 @@ export function DocumentMoreMenu({
               <Printer aria-hidden />
               {knowledgeT('print')}
             </DropdownMenuItem>
-            <DropdownMenuItem className={styles.item} disabled={!actions.canImport || !editor?.isEditable} onSelect={() => setManagement('import')}>
-              <FileArrowUp aria-hidden />{knowledgeT('import')}
-            </DropdownMenuItem>
+            {actions.canReplaceContent && <DropdownMenuItem className={styles.item} onSelect={() => setManagement('replace')}>
+              <FileArrowUp aria-hidden />{knowledgeT('replaceContent')}
+            </DropdownMenuItem>}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup aria-label={knowledgeT('organizeAndBrowse')}>
@@ -366,8 +359,7 @@ export function DocumentMoreMenu({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      {templateOpen && <SaveTemplateDialog sourcePageId={actions.target.pageId} title={title} getBody={() => editor?.getJSON()} onClose={() => setTemplateOpen(false)} />}
-      {management === 'import' && editor && <EditorDocumentImport key={`${actions.target.source}:${actions.target.knowledgeBaseId}:${actions.target.pageId}`} editor={editor} onClose={() => setManagement(null)} />}
+      {management === 'replace' && <ReplaceDocumentContent key={`${actions.target.knowledgeBaseId}:${actions.target.pageId}`} scope={actions.target} onClose={() => setManagement(null)} />}
       {management === 'move' && <DocumentManagementDialog key={`${actions.target.source}:${actions.target.knowledgeBaseId}:${actions.target.pageId}`} operation="move" target={actions.target} onClose={() => setManagement(null)} />}
       {permissionsOpen && <DocumentShareDialog title={title} target={actions.target} onClose={() => setPermissionsOpen(false)} settings />}
       {statisticsOpen && <DocumentStatisticsDialog scope={actions.target} onClose={() => setStatisticsOpen(false)} />}

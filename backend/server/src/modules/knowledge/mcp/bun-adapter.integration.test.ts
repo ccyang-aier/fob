@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { createPermissionsFixture, type PermissionsFixture } from '../permissions/permissions-test-fixture';
-import { createPageCollaborationListener } from '../collaboration/page-collaboration-bun';
+import { createKnowledgeHttpListener } from '../events/http-listener';
 import { createKnowledgeMcpRequestHandler } from './server';
 import { handleKnowledgeMcpOnBun } from './bun-adapter';
 
@@ -11,14 +11,14 @@ const mcpPath = /\/api\/knowledge\/[a-zA-Z0-9-]+\/mcp\/?$/;
 /** The Bun-native single-port assembly: the same MCP handler behind the Bun adapter. */
 describe('knowledge mcp over the bun adapter', () => {
   let fixture: PermissionsFixture;
-  let listener: ReturnType<typeof createPageCollaborationListener>;
+  let listener: ReturnType<typeof createKnowledgeHttpListener>;
+  let handler: ReturnType<typeof createKnowledgeMcpRequestHandler>;
   let endpoint: string;
 
   beforeAll(async () => {
     fixture = await createPermissionsFixture();
-    const handler = createKnowledgeMcpRequestHandler({ authenticator: fixture.authenticator, pool: fixture.pool });
-    listener = createPageCollaborationListener({ authenticator: fixture.authenticator, pool: fixture.pool }, {
-      persistence: { debounceMs: 120, maxDebounceMs: 400 },
+    handler = createKnowledgeMcpRequestHandler({ authenticator: fixture.authenticator, pool: fixture.pool });
+    listener = createKnowledgeHttpListener({
       http: async (request) => {
         if (!mcpPath.test(new URL(request.url).pathname)) return new Response('Not found.', { status: 404 });
         return handleKnowledgeMcpOnBun(handler, request);
@@ -28,6 +28,7 @@ describe('knowledge mcp over the bun adapter', () => {
   });
   afterAll(async () => {
     expect(fixture.errors).toEqual([]);
+    await handler.close();
     await listener.close();
     await fixture.close();
   });

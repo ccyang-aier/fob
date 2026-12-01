@@ -15,9 +15,9 @@ export function usePublishCompanionWorkspace(value: CompanionWorkspaceContext) {
 
 export function usePublishCompanionDocument(value: CompanionDocumentPublication | null) {
   const owner = useRef(Symbol('companion-document'));
-  const userId = value?.userId, knowledgeBaseId = value?.knowledgeBaseId, pageId = value?.document.pageId, title = value?.document.title, editable = value?.document.editable;
+  const userId = value?.userId, knowledgeBaseId = value?.knowledgeBaseId, pageId = value?.document.pageId, title = value?.document.title;
   useLayoutEffect(() => {
     if (!userId || !knowledgeBaseId || !pageId || title === undefined) return;
-    return companionContextStore.document(owner.current, { userId, knowledgeBaseId, document: { pageId, title, editable } });
-  }, [userId, knowledgeBaseId, pageId, title, editable]);
+    return companionContextStore.document(owner.current, { userId, knowledgeBaseId, document: { pageId, title } });
+  }, [userId, knowledgeBaseId, pageId, title]);
 }

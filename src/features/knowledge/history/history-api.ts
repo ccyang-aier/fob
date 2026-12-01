@@ -30,7 +30,6 @@ export interface PageCheckpointPreview extends PageCheckpointEntry {
   body: unknown;
 }
 
-export type NamedCheckpointResult = { outcome: 'created' | 'labeled'; checkpointId: string };
 
 export type HistoryApiDeps = {
   resolveOrigin: () => Promise<{ origin: string }>;
@@ -125,17 +124,8 @@ export function createHistoryApi(
     ): Promise<PageCheckpointPreview> {
       return request<PageCheckpointPreview>(`${base(knowledgeBaseId, pageId)}/${checkpointId}`, { signal });
     },
-    name(knowledgeBaseId: string, pageId: string, label: string): Promise<NamedCheckpointResult> {
-      return request<NamedCheckpointResult>(base(knowledgeBaseId, pageId), {
-        method: 'POST',
-        body: { label },
-      });
-    },
     compare(knowledgeBaseId: string, pageId: string, checkpointId: string, reference: string, signal?: AbortSignal) {
       return request<{ differences: import('@fob/shared/knowledge/document-insights').DocumentDifference[]; beforeTitle: string | null; afterTitle: string | null }>(`${base(knowledgeBaseId, pageId)}/${checkpointId}/compare?with=${encodeURIComponent(reference)}`, { signal });
-    },
-    restore(knowledgeBaseId: string, pageId: string, checkpointId: string) {
-      return request<{ restored: true; checkpointId: string; safetyCheckpointId: string }>(`${base(knowledgeBaseId, pageId)}/${checkpointId}/restore`, { method: 'POST', body: {} });
     },
   };
 }

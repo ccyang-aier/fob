@@ -8,7 +8,7 @@ import type { AISettings as Settings } from './ai-settings';
 
 type Session = { status: 'anonymous' | 'checking' } | { status: 'authenticated'; user: { id: string } };
 let browser: Window, root: Root, AISettings: typeof Settings, session: Session;
-let resources: { status: string; selectedKnowledgeBase: { id: string; name: string; source: 'local' | 'server' } | null; selectedKnowledgeBaseRole: MemberRole | null; error: string | null; refreshKnowledgeBases(): void };
+let resources: { status: string; selectedKnowledgeBase: { id: string; name: string; source: 'server' } | null; selectedKnowledgeBaseRole: MemberRole | null; error: string | null; refreshKnowledgeBases(): void };
 let requests: { base: string; signal?: AbortSignal; resolve(value: AssistantSettings): void; reject(error: Error): void }[];
 const configured: AssistantSettings = { provider: 'default', model: 'glm-5.3-flash', endpoint: 'https://model.test/v4', ready: true, hasCredential: false, ollamaAvailable: false, platformModel: 'glm-5.3-flash', calls: 7, inputTokens: 500, outputTokens: 100 };
 beforeAll(async () => {
@@ -35,8 +35,7 @@ async function resolve(request = requests.at(-1)!, value = configured) { await a
 
 test('does not request personal settings without a server knowledge base or authenticated account', async () => {
   await render(); expect(document.body.textContent).toBe('');
-  resources.selectedKnowledgeBase = { id: 'local-a', name: 'Local', source: 'local' };
-  await render(); expect(document.body.textContent).toBe('');
+  resources.selectedKnowledgeBase = { id: 'server-a', name: 'Online', source: 'server' };
   session = { status: 'anonymous' }; await render(); expect(document.body.textContent).toBe('');
   session = { status: 'checking' }; await render(); expect(document.body.textContent).toBe('');
   expect(requests).toHaveLength(0);

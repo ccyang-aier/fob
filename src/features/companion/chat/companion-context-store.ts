@@ -10,7 +10,7 @@ export const emptyCompanionContext: CompanionChatContext = {
 
 function equalContext(a: CompanionChatContext, b: CompanionChatContext) {
   return a.status === b.status && a.userId === b.userId && a.knowledgeBaseId === b.knowledgeBaseId && a.knowledgeBaseName === b.knowledgeBaseName
-    && a.canConfigureAI === b.canConfigureAI && a.document?.pageId === b.document?.pageId && a.document?.title === b.document?.title && a.document?.editable === b.document?.editable;
+    && a.canConfigureAI === b.canConfigureAI && a.document?.pageId === b.document?.pageId && a.document?.title === b.document?.title;
 }
 
 /** Independent publisher leases tolerate editor/host mount order and retained hidden tabs. */

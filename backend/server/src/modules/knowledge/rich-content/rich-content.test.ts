@@ -22,14 +22,21 @@ describe('external public link metadata', () => {
     await expect(loadPublicHtml('https://example.com', AbortSignal.timeout(1000), async () => [{ address: '127.0.0.1', family: 4 }])).rejects.toThrow('INVALID_PUBLIC_ADDRESS');
     await expect(loadPublicHtml('https://example.com', AbortSignal.timeout(1000), async () => [{ address: '1.1.1.1', family: 4 }, { address: '10.0.0.1', family: 4 }])).rejects.toThrow('INVALID_PUBLIC_ADDRESS');
   });
-  test('local libraries can fetch public metadata; server scope and origin remain enforced', async () => {
+  test('link previews require a trusted origin and online read access', async () => {
     let fetched = 0;
-    const app = createRichContentRoutes({ trustedOrigins: [origin], authenticator: denied, load: async url => { fetched++; return { url, html: '<title>Public page</title>' }; } });
-    const request = (source: string, requestOrigin = origin) => app.request(`/api/knowledge/${library}/rich-content/link-preview`, { method: 'POST', headers: { origin: requestOrigin, 'content-type': 'application/json' }, body: JSON.stringify({ source, url: 'https://example.com' }) });
-    const response = await request('local');
+    const load = async (url: string) => { fetched++; return { url, html: '<title>Public page</title>' }; };
+    const allowed = {
+      authenticate: async () => ({}),
+      refresh: async (_authority: unknown, scopes: readonly string[]) => { expect(scopes).toEqual(['read']); },
+    } as unknown as KnowledgeRequestAuthenticator;
+    const app = createRichContentRoutes({ trustedOrigins: [origin], authenticator: denied, load });
+    const authorized = createRichContentRoutes({ trustedOrigins: [origin], authenticator: allowed, load });
+    const request = (target = app, requestOrigin = origin) => target.request(`/api/knowledge/${library}/rich-content/link-preview`, { method: 'POST', headers: { origin: requestOrigin, 'content-type': 'application/json' }, body: JSON.stringify({ url: 'https://example.com' }) });
+    expect((await request()).status).toBe(401);
+    expect((await request(authorized, 'https://untrusted.example')).status).toBe(403);
+    expect(fetched).toBe(0);
+    const response = await request(authorized);
     expect(response.status).toBe(200); expect(await response.json()).toMatchObject({ title: 'Public page' });
-    expect((await request('server')).status).toBe(401);
-    expect((await request('local', 'https://attacker.example')).status).toBe(403);
     expect(fetched).toBe(1);
   });
 });

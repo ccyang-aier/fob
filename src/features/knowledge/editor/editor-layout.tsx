@@ -26,7 +26,7 @@ import { SelectionToolbar } from './components/selection-toolbar';
 import { SlashMenuLayer } from './commands';
 import { BlockDragHandle } from './components/block-drag-handle';
 import { HeadingSectionsControls } from './components/heading-sections';
-import { BlockMenuContext, type BlockEditSource } from './block-menu-context';
+import { BlockMenuContext } from './block-menu-context';
 import { useBlockMenuContext } from './block-menu-context';
 import { useDocumentTab } from './document-tab-context';
 import { revealBlockInEditor } from './open-target';
@@ -38,20 +38,18 @@ export function DocumentEditorFrame({
   sidebar,
   navigation,
   appearanceScope,
-  blockEdits,
 }: {
   children: ReactNode;
   header: ReactNode;
   sidebar?: ReactNode;
   navigation: { editor: Editor | null; title: string; target: DocumentLinkTarget };
   appearanceScope: string;
-  blockEdits?: BlockEditSource;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
 
   return (
-    <PageSessionNamespace name={`document:${appearanceScope}`}><DocumentAppearanceProvider key={appearanceScope} scope={appearanceScope}><BlockMenuContext value={{ target: navigation.target, ...blockEdits }}>
-      <section data-knowledge-editor aria-label={knowledgeT('pageEditor')} className={styles.frame}>
+    <PageSessionNamespace name={`document:${appearanceScope}`}><DocumentAppearanceProvider key={appearanceScope} scope={appearanceScope}><BlockMenuContext value={{ target: navigation.target }}>
+      <section data-knowledge-editor aria-label={knowledgeT('readingDocument')} className={styles.frame}>
         <DocumentNavigationTools {...navigation} header={header} sidebar={sidebar}>
           {children}
         </DocumentNavigationTools>
@@ -62,19 +60,11 @@ export function DocumentEditorFrame({
 
 export function DocumentHeading({
   title,
-  onTitleChange,
-  onTitleCommit,
-  editable = true,
   metadata,
-  metadataStatus,
   icon,
 }: {
   title: string;
-  onTitleChange?: (title: string) => void;
-  onTitleCommit?: () => void;
-  editable?: boolean;
   metadata?: ReactNode;
-  metadataStatus?: ReactNode;
   icon?: ReactNode;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
@@ -83,28 +73,11 @@ export function DocumentHeading({
     <div className={styles.heading}>
       <div className={styles.titleRow} data-document-heading>
         {icon ? <div className={styles.titleIcon}>{icon}</div> : null}
-        {onTitleChange && editable ? (
-          <input
-            data-knowledge-title
-            aria-label={knowledgeT('documentTitle')}
-            className={styles.titleInput}
-            value={title}
-            placeholder={knowledgeT('untitledDocument')}
-            maxLength={500}
-            onChange={(event) => onTitleChange(event.target.value)}
-            onBlur={onTitleCommit}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-            }}
-          />
-        ) : (
-          <h1 className={styles.title}>{title || knowledgeT('untitledDocument')}</h1>
-        )}
+        <h1 className={styles.title}>{title || knowledgeT('untitledDocument')}</h1>
       </div>
-      {metadata || metadataStatus ? (
+      {metadata ? (
         <div className={styles.metadataRow}>
-          {metadata ? <div className={styles.metadata}>{metadata}</div> : null}
-          {metadataStatus}
+          <div className={styles.metadata}>{metadata}</div>
         </div>
       ) : null}
     </div>
@@ -160,5 +133,11 @@ export function DocumentEditorContent({ editor, before, style, className, attrib
     editor.on('update', reveal); editor.on('mount', reveal);
     return () => { cancelAnimationFrame(frame); editor.off('update', reveal); editor.off('mount', reveal); };
   }, [editor, pageId, knowledgeBaseId, source, search]);
-  return <><div className={`${styles.document} ${className ?? ''}`} style={style} {...attributes}>{before}<EditorContent editor={editor} /><HeadingSectionsControls editor={editor} /><BlockDragHandle editor={editor} /></div><SelectionToolbar editor={editor} /><SlashMenuLayer editor={editor} /></>;
+  return <>
+    <div className={`${styles.document} ${className ?? ''}`} style={style} {...attributes}>
+      {before}<EditorContent editor={editor} /><HeadingSectionsControls editor={editor} />
+      {editor?.isEditable && <BlockDragHandle editor={editor} />}
+    </div>
+    {editor?.isEditable && <><SelectionToolbar editor={editor} /><SlashMenuLayer editor={editor} /></>}
+  </>;
 }

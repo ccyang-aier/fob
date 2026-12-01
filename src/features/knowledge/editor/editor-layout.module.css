@@ -20,8 +20,7 @@
 .heading { position:relative; margin-bottom: 25px; }
 .titleIcon { position:absolute; display:grid; place-items:center; inset-inline-end:calc(100% + 12px); top:50%; transform:translateY(-50%); }
 .titleRow { position:relative; display:flex; align-items:center; gap:12px; min-width:0; }
-.title,
-.titleInput {
+.title {
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -34,8 +33,6 @@
   letter-spacing: -0.05em;
   line-height: 1.18;
 }
-.titleInput, .titleInput:focus-visible { outline: none; border: 0; box-shadow: none; }
-.titleInput::placeholder { color: var(--muted); }
 .metadataRow { display:flex; align-items:center; gap:8px; margin-top:8px; }
 .metadata {
   display: flex;

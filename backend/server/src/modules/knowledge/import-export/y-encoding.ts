@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import type { Mark, Node as ProseMirrorNode, Schema } from '@tiptap/pm/model';
+import { planBlockIdRepairs } from '@fob/shared/knowledge/schema';
 
 /**
- * 页面正文 ⇄ Y.Doc 的导入导出编码(M03,依托 B02 的 doc_state 权威)。
+ * 读取和写入在线知识库已持久化的正文字节格式。
  *
- * 与 y-prosemirror 存储约定逐条对齐(后端不引入编辑器绑定依赖,这与
- * search/indexer.ts 的只读解码是同一约定):
+ * 保留既有 y-prosemirror 存储约定：
  * - 块节点 → `Y.XmlElement`,nodeName 即节点类型;非 null 属性逐个 setAttribute。
  * - 文本 → 连续同 mark 的文本运行合并为一个 `Y.XmlText`,delta attributes
  *   即 mark:键为 mark 名;可自重叠的 mark(`excludes: ''`,如 link)追加
  *   `--XXXXXXXX`(8 字符 base64),解码端取 `--` 前的名字。
- * - 正文挂载在 `default` XmlFragment(PAGE_BODY_FRAGMENT 三方约定)。
+ * - 正文挂载在 `default` XmlFragment。
  *
  * 重叠后缀仅用于区分同类型自重叠 mark 的不同属性,不参与任何比较;解码端
  * (indexer/编辑器)只剥前缀,因此导入侧的自定哈希是安全的。
@@ -103,19 +103,6 @@ export function prosemirrorDocToYDoc(document: ProseMirrorNode): { ydoc: Y.Doc; 
   return { ydoc, state: Y.encodeStateAsUpdate(ydoc), stateVector: Y.encodeStateVector(ydoc) };
 }
 
-/**
- * Build Y children from ProseMirror nodes and insert them at `index` of an
- * existing fragment or element (J03 suggestion writes share the encoder's
- * storage conventions, marks and attributes included).
- */
-export function insertProseMirrorBlocks(target: Y.XmlFragment | Y.XmlElement, index: number, nodes: readonly ProseMirrorNode[]): void {
-  if (!nodes.length) return;
-  const schema = nodes[0]!.type.schema;
-  const holder = schema.topNodeType.createChecked(null, [...nodes]);
-  const children = buildYChildren(holder, overlappingMarkNames(schema));
-  target.insert(Math.max(0, Math.min(index, target.length)), children);
-}
-
 function textNodes(text: Y.XmlText, schema: Schema): ProseMirrorNode[] {
   const nodes: ProseMirrorNode[] = [];
   for (const run of text.toDelta()) {
@@ -131,30 +118,62 @@ function textNodes(text: Y.XmlText, schema: Schema): ProseMirrorNode[] {
   return nodes;
 }
 
-function toNode(element: Y.XmlElement | Y.XmlText, schema: Schema): ProseMirrorNode {
+function toNode(element: Y.XmlElement | Y.XmlText, schema: Schema, elements?: WeakMap<ProseMirrorNode, Y.XmlElement>): ProseMirrorNode {
   if (element instanceof Y.XmlText) throw new TypeError('A text fragment cannot appear at the document top level');
   const type = schema.nodes[element.nodeName];
   if (!type) throw new TypeError(`Page body contains an unregistered node type: ${element.nodeName}`);
   const children: ProseMirrorNode[] = [];
   for (const child of element.toArray()) {
-    if (child instanceof Y.XmlElement) children.push(toNode(child, schema));
+    if (child instanceof Y.XmlElement) children.push(toNode(child, schema, elements));
     else if (child instanceof Y.XmlText) children.push(...textNodes(child, schema));
     else throw new TypeError('Page body contains an unsupported Yjs hook');
   }
-  return type.createChecked(element.getAttributes() as Record<string, unknown>, children);
+  const node = type.createChecked(element.getAttributes() as Record<string, unknown>, children);
+  elements?.set(node, element);
+  return node;
+}
+
+function decodeBody(ydoc: Y.Doc, schema: Schema, elements?: WeakMap<ProseMirrorNode, Y.XmlElement>) {
+  const children: ProseMirrorNode[] = [];
+  for (const child of ydoc.getXmlFragment(PAGE_BODY_FRAGMENT).toArray()) {
+    if (child instanceof Y.XmlElement) children.push(toNode(child, schema, elements));
+    else if (child instanceof Y.XmlText) children.push(...textNodes(child, schema));
+    else throw new TypeError('Page body contains an unsupported Yjs hook');
+  }
+  return children.length ? schema.topNodeType.createChecked(null, children) : null;
 }
 
 /** doc_state 字节 → 正文文档(导出读取端)。空正文返回 null。 */
 export function yStateToProseMirrorDoc(state: Uint8Array, schema: Schema): ProseMirrorNode | null {
   const ydoc = new Y.Doc();
-  Y.applyUpdate(ydoc, state);
-  const fragment = ydoc.getXmlFragment(PAGE_BODY_FRAGMENT);
-  const children: ProseMirrorNode[] = [];
-  for (const child of fragment.toArray()) {
-    if (child instanceof Y.XmlElement) children.push(toNode(child, schema));
-    else if (child instanceof Y.XmlText) children.push(...textNodes(child, schema));
-    else throw new TypeError('Page body contains an unsupported Yjs hook');
-  }
-  if (!children.length) return null;
-  return schema.topNodeType.createChecked(null, children);
+  try {
+    Y.applyUpdate(ydoc, state);
+    return decodeBody(ydoc, schema);
+  } finally { ydoc.destroy(); }
+}
+
+/** Repair invalid IDs on old body records while retaining the stored block identities. */
+export function repairPersistedBlockIds(state: Uint8Array, schema: Schema) {
+  const ydoc = new Y.Doc();
+  try {
+    Y.applyUpdate(ydoc, state);
+    const elements = new WeakMap<ProseMirrorNode, Y.XmlElement>();
+    const document = decodeBody(ydoc, schema, elements);
+    const repairs = document ? planBlockIdRepairs(document) : [];
+    if (!repairs.length) return { document, repaired: null };
+    ydoc.transact(() => {
+      for (const repair of repairs) {
+        const node = document!.nodeAt(repair.position);
+        const element = node && elements.get(node);
+        if (!element) throw new Error('Block ID repair lost its stored element');
+        if (element.getAttribute('blockId') !== repair.blockId) element.setAttribute('blockId', repair.blockId);
+        if (repair.sourceBlockId === null) element.removeAttribute('sourceBlockId');
+        else if (element.getAttribute('sourceBlockId') !== repair.sourceBlockId) element.setAttribute('sourceBlockId', repair.sourceBlockId);
+      }
+    });
+    return {
+      document: decodeBody(ydoc, schema),
+      repaired: { count: repairs.length, state: Buffer.from(Y.encodeStateAsUpdate(ydoc)), stateVector: Buffer.from(Y.encodeStateVector(ydoc)) },
+    };
+  } finally { ydoc.destroy(); }
 }

@@ -2,26 +2,16 @@ import { defineMessages } from '@/lib/i18n';
 
 export const knowledgeMessages = defineMessages({
   explicitGrantsOnly: ['仅显式授权', 'Explicit grants only'],
-  guest: ['访客', 'Guest'],
-  members: ['编辑者', 'Editor'],
-  viewer: ['查看者', 'Viewer'],
-  administrator: ['管理员', 'Administrator'],
-  owner: ['所有者', 'Owner'],
   knowledgeBaseMembersCanEditMoveAndShare: [
-    '知识库成员默认可以编辑、移动与共享页面',
-    'Knowledge base members can edit, move and share pages by default',
+    '有维护权限的管理员可编辑、移动与共享页面',
+    'Knowledge base administrators with access can edit, move and share pages',
   ],
   fullControl: ['完全控制', 'Full control'],
   knowledgeBaseMembersCanEditPageContentBy: [
-    '知识库成员默认可以编辑页面内容',
-    'Knowledge base members can edit page content by default',
+    '有维护权限的管理员可更新页面内容',
+    'Knowledge base administrators with access can update page content',
   ],
   canEdit: ['可编辑', 'Can edit'],
-  knowledgeBaseMembersCanViewAndCommentOn: [
-    '知识库成员默认可以查看并评论页面',
-    'Knowledge base members can view and comment on pages by default',
-  ],
-  canComment: ['可评论', 'Can comment'],
   knowledgeBaseMembersCanViewPagesInThis: [
     '知识库成员默认可以查看该团队空间内的页面',
     'Knowledge base members can view pages in this folder by default',

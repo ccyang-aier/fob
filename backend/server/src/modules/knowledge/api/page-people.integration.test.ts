@@ -26,8 +26,7 @@ test('document people filter before pagination and expose only collaborator name
 });
 
 test('explicit and group collaborators remain usable without opening the member directory; revocation fails closed', async () => {
-  const invitation = await fixture.organization.createInvitation(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, email: fixture.foreign.identity.email, role: 'guest' });
-  await fixture.organization.acceptInvitation(fixture.foreign.identity, { knowledgeBaseId: fixture.alpha.id, invitationId: invitation.invitation.id, token: invitation.token });
+  await fixture.setMembership(fixture.alpha.id, fixture.foreign.identity.userId, 'guest');
   const group = await fixture.legacyGroups.create(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, name: 'Shared document' });
   await fixture.legacyGroups.add(fixture.owner.identity, { ...group, groupId: group.id, userId: fixture.foreign.identity.userId });
   const tree = await fixture.tree({ defaultAccess: null });
@@ -39,7 +38,6 @@ test('explicit and group collaborators remain usable without opening the member 
   await fixture.drain();
   const people = await client().page.people.query(tree.root);
   expect(people.items.map(row => row.userId).sort()).toEqual([fixture.owner.identity.userId, fixture.reader.identity.userId, fixture.foreign.identity.userId].sort());
-  await expect(fixture.organization.listMembers(fixture.reader.identity, { knowledgeBaseId: fixture.alpha.id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   await fixture.legacyGroups.remove(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, groupId: group.id, userId: fixture.foreign.identity.userId });
   expect((await client().page.people.query(tree.root)).items.map(row => row.userId).sort()).toEqual([fixture.owner.identity.userId, fixture.reader.identity.userId].sort());
   await withKnowledgeBase(fixture.pool, fixture.alpha.id, db => replaceAuthorizedPageAcl(db, { ...tree.root, grants: [] }));

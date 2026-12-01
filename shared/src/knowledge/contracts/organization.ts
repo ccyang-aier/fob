@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { entityIdSchema, paginationSchema, permissionLevelSchema, principalSchema, timestampSchema, knowledgeBaseScopeSchema, pageScopeSchema, memberRoleSchema, invitationRoleSchema } from './primitives';
+import { entityIdSchema, paginationSchema, permissionLevelSchema, principalSchema, timestampSchema, knowledgeBaseScopeSchema, pageScopeSchema, memberRoleSchema } from './primitives';
 
 const resourceNameSchema = z.string().trim().min(1).max(120);
 export const knowledgeBaseSchema = z.strictObject({ id: entityIdSchema, name: resourceNameSchema });
@@ -7,26 +7,6 @@ export const createKnowledgeBaseInputSchema = knowledgeBaseSchema.pick({ name: t
 export const renameKnowledgeBaseInputSchema = knowledgeBaseScopeSchema.extend({ name: resourceNameSchema });
 export const listKnowledgeBasesInputSchema = paginationSchema;
 export const memberSchema = knowledgeBaseScopeSchema.extend({ userId: entityIdSchema, role: memberRoleSchema });
-export const listOrganizationInputSchema = paginationSchema.extend({ knowledgeBaseId: entityIdSchema });
-export const changeMemberRoleInputSchema = memberSchema;
-export const changeMemberRolesInputSchema = knowledgeBaseScopeSchema.extend({
-  userIds: z.array(entityIdSchema).min(1).max(100).refine((ids) => new Set(ids).size === ids.length, 'Duplicate members'),
-  role: memberRoleSchema,
-});
-export const removeMemberInputSchema = knowledgeBaseScopeSchema.extend({ userId: entityIdSchema });
-export const createKnowledgeBaseInvitationInputSchema = knowledgeBaseScopeSchema.extend({
-  email: z.email().max(254).transform((value) => value.toLowerCase()), role: invitationRoleSchema.default('member'),
-});
-export const knowledgeBaseInvitationSchema = knowledgeBaseScopeSchema.extend({
-  id: entityIdSchema, email: z.email(), role: invitationRoleSchema, invitedBy: entityIdSchema,
-  expiresAt: timestampSchema, createdAt: timestampSchema, acceptedAt: timestampSchema.nullable(),
-  acceptedBy: entityIdSchema.nullable(), revokedAt: timestampSchema.nullable(),
-});
-export const acceptKnowledgeBaseInvitationInputSchema = knowledgeBaseScopeSchema.extend({
-  invitationId: entityIdSchema, token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-});
-export const revokeKnowledgeBaseInvitationInputSchema = knowledgeBaseScopeSchema.extend({ invitationId: entityIdSchema });
-export const knowledgeBaseMemberSummarySchema = memberSchema.extend({ name: z.string(), email: z.email(), image: z.string().nullable().optional(), joinedAt: timestampSchema.optional(), directAccessCount: z.number().int().nonnegative().nullable().optional() });
 export const teamspaceSchema = knowledgeBaseScopeSchema.extend({
   id: entityIdSchema, name: resourceNameSchema, defaultAccess: permissionLevelSchema.nullable(),
   parentId: entityIdSchema.nullable().optional(),
@@ -34,7 +14,7 @@ export const teamspaceSchema = knowledgeBaseScopeSchema.extend({
 });
 export const teamspaceScopeSchema = knowledgeBaseScopeSchema.extend({ teamspaceId: entityIdSchema });
 export const createTeamspaceInputSchema = teamspaceSchema.omit({ id: true, icon: true }).extend({ defaultAccess: teamspaceSchema.shape.defaultAccess.default(null), parentId: entityIdSchema.nullable().default(null) });
-export const listTeamspacesInputSchema = listOrganizationInputSchema;
+export const listTeamspacesInputSchema = paginationSchema.extend({ knowledgeBaseId: entityIdSchema });
 export const updateTeamspaceInputSchema = teamspaceScopeSchema.extend({
   name: resourceNameSchema.optional(), defaultAccess: teamspaceSchema.shape.defaultAccess.optional(),
 }).refine((value) => value.name !== undefined || value.defaultAccess !== undefined, { message: 'At least one teamspace field is required' });
@@ -56,8 +36,6 @@ export const sessionSummarySchema = z.strictObject({
 });
 export type KnowledgeBase = z.infer<typeof knowledgeBaseSchema>;
 export type KnowledgeBaseMember = z.infer<typeof memberSchema>;
-export type KnowledgeBaseMemberSummary = z.infer<typeof knowledgeBaseMemberSummarySchema>;
-export type KnowledgeBaseInvitation = z.infer<typeof knowledgeBaseInvitationSchema>;
 export type Teamspace = z.infer<typeof teamspaceSchema>;
 export type TeamspaceScope = z.infer<typeof teamspaceScopeSchema>;
 export type PageAcl = z.infer<typeof pageAclSchema>;

@@ -8,7 +8,7 @@ import { hasTrustedFobOrigin } from '../../../platform/identity/config';
 import { loadPublicHtml } from './public-html';
 import { parseLinkPreview } from './link-preview';
 
-/** Public web metadata only. Local libraries need no account and expose no Fob resources. */
+/** Public web metadata fetched on behalf of an authorized knowledge-base reader. */
 export function createRichContentRoutes(deps: { trustedOrigins: readonly string[]; authenticator: KnowledgeRequestAuthenticator; load?: typeof loadPublicHtml }) {
   const app = new Hono<{ Bindings: { clientAddress?: string } }>();
   const path = '/api/knowledge/:knowledgeBaseId/rich-content/link-preview';
@@ -24,10 +24,8 @@ export function createRichContentRoutes(deps: { trustedOrigins: readonly string[
     const knowledgeBaseId = entityIdSchema.safeParse(context.req.param('knowledgeBaseId'));
     const input = linkPreviewInputSchema.safeParse(await context.req.json().catch(() => null));
     if (!knowledgeBaseId.success || !input.success) return context.json({ code: 'INVALID_INPUT' }, 400);
-    if (input.data.source === 'server') {
-      try { const authority = await deps.authenticator.authenticate(context.req.raw, knowledgeBaseId.data); await deps.authenticator.refresh(authority, ['read']); }
-      catch (cause) { return knowledgeAccessErrorResponse(cause); }
-    }
+    try { const authority = await deps.authenticator.authenticate(context.req.raw, knowledgeBaseId.data); await deps.authenticator.refresh(authority, ['read']); }
+    catch (cause) { return knowledgeAccessErrorResponse(cause); }
     const key = context.env?.clientAddress ?? 'local', now = Date.now();
     for (const [address, item] of requests) if (item.until <= now) requests.delete(address);
     const budget = requests.get(key) ?? { count: 0, until: now + 60_000 };

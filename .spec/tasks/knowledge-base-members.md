@@ -41,7 +41,7 @@
 - 无成员页相关运行错误或框架遮罩；保留既有隐藏编辑器的 `TextSelection ... (callout)` 警告及浏览器扩展的 sandbox/localStorage 日志，均不来自本次成员组件。
 - 截图位于仓库外 `C:/Users/17335/.codex/visualizations/2026/11/03/01a1a1e3-b195-7e50-9eb0-91bb01c97f88/`：`fob-members-desktop.png`、`fob-members-dark.png`、`fob-members-mobile.png`。Web／业务服务和 Worker 持续运行并支持热更新。
 
-日期：2026-11-02。当前设计：[知识库成员面板](../../docs/ui/knowledge-base-members.md)。
+日期：2026-11-02。当前产品范围：[在线知识库任务](fob-online-only.md)。
 
 ## 最新邀请链接卡修订
 

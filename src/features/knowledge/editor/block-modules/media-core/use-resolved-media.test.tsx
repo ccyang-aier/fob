@@ -25,7 +25,7 @@ beforeAll(async () => {
 beforeEach(async () => { await act(async () => root.render(null)); calls.length = 0; base = 'alpha'; });
 afterAll(async () => { await act(async () => root.unmount()); await browser.happyDOM.abort(); mock.restore(); });
 function Probe() {
-  const media = useMedia(`asset:${hash}`, undefined, base);
+  const media = useMedia(`asset:${hash}`, base);
   return <><output>{media.value?.url ?? media.error ?? 'loading'}</output><button onClick={media.retry}>Retry download</button></>;
 }
 const render = () => act(async () => root.render(<Probe />));

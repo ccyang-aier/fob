@@ -9,13 +9,11 @@ import { readKnowledgeBaseResource, withKnowledgeBase } from '../../../platform/
 import { authorizePageAccess, expandRequestPrincipals } from '../permissions/authorization';
 import { effectivePageAccessCondition } from '../permissions/queries';
 import { KnowledgePermissionError } from '../permissions/errors';
+import { lockPermissionKnowledgeBase } from '../permissions/locking';
 import type { KnowledgeConsumer } from '../workers/types';
+import { PAGE_BODY_FRAGMENT } from '../import-export/y-encoding';
 
-/**
- * 页面正文在 Y.Doc 中的权威承载碎片名（Tiptap Collaboration / y-prosemirror 的
- * 默认约定）。L01 的出链派生与后续 H01 块索引都以该碎片为正文边界。
- */
-export const PAGE_BODY_FRAGMENT = 'default';
+export { PAGE_BODY_FRAGMENT } from '../import-export/y-encoding';
 
 /** 一条正文中的出链（wiki 链接或块级 blockReference 节点），按写入原文提取，不做任何解析。 */
 export interface PageBodyReference {
@@ -139,6 +137,14 @@ export interface PageBacklinkRefresh {
   dangling: number;
 }
 
+function storedBodyReferences(state: Uint8Array) {
+  const document = new Y.Doc();
+  try {
+    Y.applyUpdate(document, state);
+    return extractPageBodyReferences(document);
+  } finally { document.destroy(); }
+}
+
 /**
  * 以 doc_state 为唯一权威重算某页的全部出链并整页替换 backlink 行。
  * doc_state 行 FOR UPDATE 串行化同页并发重算；无 doc_state（正文从未持久化或页面
@@ -147,14 +153,10 @@ export interface PageBacklinkRefresh {
 export async function refreshPageBacklinks(db: ResourceTransaction, scope: PageScope, signal?: AbortSignal): Promise<PageBacklinkRefresh> {
   if (!pageScopeSchema.safeParse(scope).success) throw new TypeError('Invalid page scope');
   signal?.throwIfAborted();
+  await lockPermissionKnowledgeBase(db, scope.knowledgeBaseId);
   const [stored] = await db.select({ state: docState.state }).from(docState)
     .where(and(eq(docState.knowledgeBaseId, scope.knowledgeBaseId), eq(docState.pageId, scope.pageId))).for('update');
-  let resolved: ResolvedPageReference[] = [];
-  if (stored) {
-    const document = new Y.Doc();
-    Y.applyUpdate(document, new Uint8Array(stored.state));
-    resolved = await resolvePageReferences(db, scope, extractPageBodyReferences(document));
-  }
+  const resolved = stored ? await resolvePageReferences(db, scope, storedBodyReferences(stored.state)) : [];
   signal?.throwIfAborted();
   const rows = new Map(resolved.flatMap((reference) => reference.status === 'linked'
     ? [[`${reference.srcBlockId}\0${reference.dstKnowledgeBaseId}\0${reference.dstPageId}\0${reference.dstBlockId ?? ''}`,
@@ -186,9 +188,7 @@ export async function readPageOutgoingReferences(db: ResourceTransaction, scope:
   const [stored] = await db.select({ state: docState.state }).from(docState)
     .where(and(eq(docState.knowledgeBaseId, scope.knowledgeBaseId), eq(docState.pageId, scope.pageId)));
   if (!stored) return [];
-  const document = new Y.Doc();
-  Y.applyUpdate(document, new Uint8Array(stored.state));
-  return resolvePageReferences(db, scope, extractPageBodyReferences(document));
+  return resolvePageReferences(db, scope, storedBodyReferences(stored.state));
 }
 
 export interface PageBacklink {

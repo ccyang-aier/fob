@@ -22,7 +22,7 @@ export function AISettings() {
   const resources = useKnowledgeBaseResources();
   const canConfigureAI = useAIConfigurationAccess();
   const base = resources.selectedKnowledgeBase;
-  if (!canConfigureAI || session.status !== 'authenticated' || !base || base.source !== 'server') return null;
+  if (!canConfigureAI || session.status !== 'authenticated' || !base) return null;
   return <div className={styles.page}>
     <PanelHeader title={t('title')} />
     <KnowledgeQueryProvider key={`${session.user.id}:${base.id}`}><ScopedAISettings knowledgeBaseId={base.id} knowledgeBaseName={base.name} /></KnowledgeQueryProvider>

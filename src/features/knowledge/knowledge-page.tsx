@@ -1,12 +1,11 @@
 'use client';
 
-import { createTranslator, useTranslation } from '@/lib/i18n';
+import { useTranslation } from '@/lib/i18n';
 import { knowledgeMessages } from './knowledge-page.messages';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { PageSessionNamespace, usePageSessionState } from '@/lib/page-session-state';
 import { useQueryClient } from '@tanstack/react-query';
 import { LockSimple, XCircle } from '@/components/icons';
-import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui/button';
 import { useIdentity } from '@/features/identity/identity-context';
 import { getFobApiOrigin } from '@/lib/fob-api-endpoint';
@@ -30,7 +29,7 @@ import { PageTreeSidebar } from './navigation/tree/page-tree-sidebar';
 import { organizationErrorTextOf } from './organization/errors';
 import { useAppAlert } from '@/components/app-alert-provider';
 import { LibraryCanvas } from './navigation/library-canvas';
-import { KnowledgePageEditor } from './editor';
+import { KnowledgePageReader } from './editor/reader-boundary';
 import { KnowledgeWorkbench } from './knowledge-workbench';
 import { CreateDocumentDialog, type DocumentCreation } from './navigation/create-document-dialog';
 import { NavigationDialogPortal } from './navigation/navigation-dialog-portal';
@@ -39,21 +38,15 @@ import { canEditTree } from './navigation/tree/tree-actions';
 import { useCreateTeamspaceMutation } from './organization/hooks';
 import { useDocumentTab, useTabDocumentSelection, useTabFolderSelection } from './editor/document-tab-context';
 import { KnowledgeEmptyState } from './knowledge-empty-state';
-import { useKnowledgeNavigation, useKnowledgeNavigationActive } from './navigation/system-navigation';
+import { useKnowledgeNavigationActive } from './navigation/system-navigation';
 import { updateDocumentNavigation, updateFolderNavigation } from './navigation/document-navigation-location';
 import { useKnowledgeBaseResources } from './data/knowledge-base-resources';
 import { useKnowledgeDocumentTarget } from './data/use-knowledge-document-target';
-import { useLocalLibrary } from './local/use-local-library';
 import type { KnowledgeBaseResource } from './knowledge-base';
-import { LocalFolderAccess } from './local/local-folder-status';
-
-const knowledgeT = createTranslator(knowledgeMessages);
-const LocalKnowledgeResource = dynamic(() => import('./local/local-knowledge-resource').then(module => module.LocalKnowledgeResource), { ssr: false, loading: () => <CanvasSpinner label={knowledgeT('loadingKnowledgeResources')} /> });
 
 export function KnowledgePage() {
   const resources = useKnowledgeBaseResources();
   const { selectedKnowledgeBase: base, scopeKey, knowledgeBases, openCreateKnowledgeBase } = resources;
-  const local = useLocalLibrary();
   const navigationActive = useKnowledgeNavigationActive();
   const { t } = useTranslation(knowledgeMessages);
   const { openSignIn } = useIdentity();
@@ -70,16 +63,15 @@ export function KnowledgePage() {
   </>} />;
   if (!base) {
     if (resources.status === 'loading') return <CanvasSpinner label={t('loadingKnowledgeResources')} />;
-    if (resources.error) return <CanvasError title={t('unableToLoadKnowledgeBases')} detail={resources.error} onRetry={() => { if (local.error) void local.session?.restart(); else void resources.refreshKnowledgeBases(); }} />;
+    if (resources.error) return <CanvasError title={t('unableToLoadKnowledgeBases')} detail={resources.error} onRetry={() => void resources.refreshKnowledgeBases()} />;
     if (resources.unavailableSelection) return <CanvasState title={t('unableToAccessThisKnowledgeBase')} hint={t('thisKnowledgeBaseWasRemovedOrYourAccount')} actions={<>
-      {resources.requestedKnowledgeBase?.source === 'server' && resources.principal === 'guest' && <Button onClick={() => openSignIn()}>{t('signInAndContinue')}</Button>}
+      {resources.principal === 'guest' && <Button onClick={() => openSignIn()}>{t('signInAndContinue')}</Button>}
       <Button variant="outline" onClick={resources.clearUnavailableSelection}>{t('returnToKnowledgeLibrary')}</Button>
     </>} />;
-    return <KnowledgeEmptyState onCreate={openCreateKnowledgeBase} onOpenLocal={() => { void resources.openLocalKnowledgeBase(); }} />;
+    return <KnowledgeEmptyState onCreate={openCreateKnowledgeBase} signedIn={resources.principal !== 'guest'} />;
   }
   return <KnowledgeQueryProvider key={scopeKey}><PageSessionNamespace name={'knowledge:' + base.source + ':' + base.id}>
-    {base.source === 'local' ? local.state.folders[base.id]?.state !== 'ready' ? <LocalFolderAccess knowledgeBaseId={base.id} /> : local.store ? <LocalKnowledgeResource store={local.store} selectedKnowledgeBaseId={base.id} onCreateKnowledgeBase={openCreateKnowledgeBase} /> : <CanvasError title={t('unableToOpenLocalKnowledgeBase')} detail={local.error ?? t('loadingKnowledgeResources')} /> :
-      <ServerKnowledgeResource activeBaseId={base.id} baseAvailable directoryState={{ status: 'success', count: knowledgeBases.filter(item => item.source === 'server').length, errorCode: null }} directoryError={null} retryDirectory={() => void resources.refreshKnowledgeBases()} knowledgeBases={knowledgeBases} onCreateKnowledgeBase={openCreateKnowledgeBase} />}
+    <ServerKnowledgeResource activeBaseId={base.id} baseAvailable directoryState={{ status: 'success', count: knowledgeBases.length, errorCode: null }} directoryError={null} retryDirectory={() => void resources.refreshKnowledgeBases()} knowledgeBases={knowledgeBases} onCreateKnowledgeBase={openCreateKnowledgeBase} />
   </PageSessionNamespace></KnowledgeQueryProvider>;
 }
 
@@ -103,7 +95,6 @@ function ServerKnowledgeResource({
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
 
   const queryClient = useQueryClient();
-  const { expand: expandSidebar } = useKnowledgeNavigation();
   const navigationActive = useKnowledgeNavigationActive();
   const { session, refresh, expireSession, openSignIn } = useIdentity();
   const authenticated = session.status === 'authenticated';
@@ -207,11 +198,11 @@ function ServerKnowledgeResource({
   });
   const createTeamspace = useCreateTeamspaceMutation(activeId ?? '');
   async function createDocument(input: DocumentCreation): Promise<string | null> {
-    if (!activeId) return null;
+    if (!activeId || !canEditTree(accessQuery.data)) return null;
     try {
       const teamspaceId =
         input.teamspaceId ||
-        (await createTeamspace.mutateAsync({ name: knowledgeT('document'), defaultAccess: 'edit' }))
+        (await createTeamspace.mutateAsync({ name: knowledgeT('document'), defaultAccess: 'view' }))
           .id;
       const id = await pageOperations.createPage({ ...input, teamspaceId });
       if (id) {
@@ -264,16 +255,14 @@ function ServerKnowledgeResource({
       />
     ) : null;
 
-  function renderEditor(pageId: string, onBack: () => void) {
+  function renderDocument(pageId: string, onBack: () => void) {
     if (!stageActive || !activeId || !authenticated) return null;
     return (
-      <KnowledgePageEditor
+      <KnowledgePageReader
         key={pageId}
         scope={{ knowledgeBaseId: activeId, pageId }}
         user={session.user}
-        knowledgeBaseId={activeId}
         onBack={onBack}
-        onOpenSidebar={expandSidebar}
         onCreateDocument={() => setCreateDocumentOpen(true)}
         canCreateDocument={canEditTree(accessQuery.data)}
       />
@@ -353,7 +342,7 @@ function ServerKnowledgeResource({
     );
   } else if (activeId && authenticated) {
     content = selectedPageId ? (
-      renderEditor(selectedPageId, closeDocument)
+      renderDocument(selectedPageId, closeDocument)
     ) : libraryView === 'overview' && selectedTeamspaceId && !selectedTeamspace ? (
       teamspacesQuery.isPending || (teamspacesQuery.hasNextPage && !teamspacesQuery.isFetchNextPageError) ? <CanvasSpinner label={knowledgeT('loadingKnowledgeResources')} /> : <CanvasError title={knowledgeT('folderUnavailable')} onRetry={() => void teamspacesQuery.refetch()} />
     ) : (
@@ -384,8 +373,8 @@ function ServerKnowledgeResource({
       }
       overlays={
         <>
-          {activeId && importFolderId && teamspaces.some(folder => folder.id === importFolderId) && <NavigationDialogPortal><FolderImportDialog source="server" knowledgeBaseId={activeId} folder={teamspaces.find(folder => folder.id === importFolderId)!} onClose={() => setImportFolderId(null)} /></NavigationDialogPortal>}
-          {createDocumentOpen && activeId ? (
+          {canEditTree(accessQuery.data) && activeId && importFolderId && teamspaces.some(folder => folder.id === importFolderId) && <NavigationDialogPortal><FolderImportDialog knowledgeBaseId={activeId} folder={teamspaces.find(folder => folder.id === importFolderId)!} onClose={() => setImportFolderId(null)} /></NavigationDialogPortal>}
+          {createDocumentOpen && activeId && canEditTree(accessQuery.data) ? (
             <NavigationDialogPortal>
               <CreateDocumentDialog
                 teamspaces={teamspaces}

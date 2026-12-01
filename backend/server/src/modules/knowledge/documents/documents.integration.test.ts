@@ -4,34 +4,26 @@ import { and, eq } from 'drizzle-orm';
 import { principal, documentSharingSchema, documentStatisticsSchema } from '@fob/shared/knowledge/contracts';
 import type { PageScope } from '@fob/shared/knowledge/contracts';
 import { knowledgeSchema } from '@fob/shared/knowledge/schema';
-import { pageDocumentName } from '@fob/shared/knowledge/collaboration';
 import { asset, docCheckpoint, docState, page, shareLink } from '../../../platform/database/resources/schema';
 import { withKnowledgeBase } from '../../../platform/database/resources/transaction';
-import { createPermissionsFixture, until, type PermissionsFixture, type PermissionTestActor } from '../permissions/permissions-test-fixture';
+import { createPermissionsFixture, type PermissionsFixture, type PermissionTestActor } from '../permissions/permissions-test-fixture';
 import { replaceAuthorizedPageAcl } from '../permissions';
 import { refreshPagePermissions } from '../api/page-route-guards';
 import { createKnowledgeCheckpointRoutes } from '../api/checkpoint-routes';
-import { pageCheckpointExtension, type PageCheckpointExtension } from '../collaboration/checkpoints';
-import { createPageCollaborationListener, type PageCollaborationListener } from '../collaboration/page-collaboration-bun';
-import { revalidatePageConnections } from '../collaboration/page-collaboration-server';
-import { PAGE_BODY_FRAGMENT, insertProseMirrorBlocks, prosemirrorDocToYDoc, yStateToProseMirrorDoc } from '../import-export/y-encoding';
-import { connectCollaborationClient } from '../../../../../../qa/helpers/collaboration-client';
+import { prosemirrorDocToYDoc } from '../import-export/y-encoding';
 import { createDocumentCollaborationRoutes } from './http';
 import { prepareKnowledgeBaseAssetUpload, presignKnowledgeBaseAssetDownload, revokeKnowledgeBaseAsset } from '../assets/service';
 import { createKnowledgeAssetStorage } from '../assets/storage';
 
 describe('document sharing, permissions, history and statistics over real HTTP and PostgreSQL', () => {
-  let fixture: PermissionsFixture, checkpoints: PageCheckpointExtension, host: PageCollaborationListener;
+  let fixture: PermissionsFixture;
   beforeAll(async () => {
     fixture = await createPermissionsFixture({ mount(app, deps) {
-      checkpoints = pageCheckpointExtension({ pool: deps.pool });
-      app.route('/', createKnowledgeCheckpointRoutes({ ...deps, checkpoints }));
-      app.route('/', createDocumentCollaborationRoutes({ ...deps, publicationSecret: 'test-only-publication-encryption-secret',
-        onPermissionsChanged: async id => { if (host) await revalidatePageConnections(host.hocuspocus, { authenticator: deps.authenticator, pool: deps.pool }, id); } }));
+      app.route('/', createKnowledgeCheckpointRoutes(deps));
+      app.route('/', createDocumentCollaborationRoutes({ ...deps, publicationSecret: 'test-only-publication-encryption-secret' }));
     } });
-    host = createPageCollaborationListener({ authenticator: fixture.authenticator, pool: fixture.pool }, { persistence: { debounceMs: 50, maxDebounceMs: 120 }, checkpoints });
   }, 60_000);
-  afterAll(async () => { await host?.close(); await fixture?.close(); }, 30_000);
+  afterAll(async () => { await fixture?.close(); }, 30_000);
   beforeEach(async () => { await fixture.resetJobs(); });
   function request(path: string, actor?: PermissionTestActor, body?: unknown, method = 'POST') {
     return fetch(`${fixture.server.origin}${path}`, { method: body === undefined ? 'GET' : method,
@@ -60,7 +52,7 @@ describe('document sharing, permissions, history and statistics over real HTTP a
   test('page-scoped directories and manager-only grants reject foreign and read-only callers', async () => {
     const { root } = await tree();
     const initial = await sharing(root);
-    expect(initial.canManage).toBe(true); expect(initial.people.map(person => person.id)).toContain(fixture.owner.identity.userId);
+    expect(initial.canManage).toBe(true);
     expect((await request(base(root))).status).toBe(401);
     expect((await request(base(root), fixture.foreign)).status).toBe(401);
     expect((await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', fixture.foreign.identity.userId), level: 'edit' })).status).toBe(400);
@@ -110,27 +102,6 @@ describe('document sharing, permissions, history and statistics over real HTTP a
     await request(`${base(root)}/publication`, fixture.owner, { enabled: false });
     expect((await request('/api/public/documents', undefined, { token: third.token })).status).toBe(404);
   });
-  test('document invitations bind verified email, expire, revoke and grant no other page', async () => {
-    const { root } = await tree();
-    const other = await tree();
-    const libraryDefault = await fixture.tree({ defaultAccess: 'edit' }); await fixture.drain();
-    const created = await request(`${base(root)}/invitations`, fixture.owner, { email: fixture.foreign.identity.email, level: 'view' });
-    expect(created.status).toBe(200); const invitation = await created.json();
-    expect((await request('/api/document-invitations/accept', fixture.reader, invitation)).status).toBe(404);
-    const accepted = await request('/api/document-invitations/accept', fixture.foreign, invitation);
-    expect(accepted.status).toBe(200);
-    expect((await sharing(root, fixture.foreign)).level).toBe('view');
-    expect((await request(base(other.root), fixture.foreign)).status).toBe(403);
-    expect((await request(base(libraryDefault.root), fixture.foreign)).status).toBe(403);
-    expect((await request('/api/document-invitations/accept', fixture.foreign, invitation)).status).toBe(404);
-    const pending = await (await request(`${base(root)}/invitations`, fixture.owner, { email: fixture.reader.identity.email, level: 'edit' })).json() as { invitationId: string };
-    expect((await request(`${base(root)}/invitations/${pending.invitationId}`, fixture.owner, {}, 'DELETE')).status).toBe(200);
-    expect((await request('/api/document-invitations/accept', fixture.reader, pending)).status).toBe(404);
-    const expired = await (await request(`${base(root)}/invitations`, fixture.owner, { email: fixture.reader.identity.email, level: 'view' })).json() as { invitationId: string };
-    await fixture.admin.query('UPDATE resources.document_invitation SET expires_at=now()-interval \'1 second\' WHERE knowledge_base_id=$1 AND id=$2', [root.knowledgeBaseId, expired.invitationId]);
-    expect((await request('/api/document-invitations/accept', fixture.reader, expired)).status).toBe(404);
-  });
-
   test('an expiring publication never escapes its page predicate or reappears after revocation', async () => {
     const source = await tree(), unrelated = await tree();
     const expiresAt = new Date(Date.now() + 86_400_000).toISOString();
@@ -148,24 +119,22 @@ describe('document sharing, permissions, history and statistics over real HTTP a
     const { root } = await tree();
     const memberScope = { knowledgeBaseId: root.knowledgeBaseId, userId: fixture.reader.identity.userId };
     await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', memberScope.userId), level: 'view' });
-    await fixture.organization.changeMemberRole(fixture.owner.identity, { ...memberScope, role: 'admin' });
+    await fixture.setMembership(memberScope.knowledgeBaseId, memberScope.userId, 'admin');
     try {
       expect((await sharing(root, fixture.reader)).canManage).toBe(false);
       expect((await request(`${base(root)}/publication`, fixture.reader, { enabled: true })).status).toBe(403);
       await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', memberScope.userId), level: 'full' });
       expect((await sharing(root, fixture.reader)).canManage).toBe(true);
-      expect((await sharing(root, fixture.reader)).canInvite).toBe(false);
-      expect((await request(`${base(root)}/invitations`, fixture.reader, { email: fixture.foreign.identity.email, level: 'view' })).status).toBe(403);
-      await fixture.organization.changeMemberRole(fixture.owner.identity, { ...memberScope, role: 'guest' });
-      expect((await sharing(root, fixture.reader)).canManage).toBe(true);
+      await fixture.setMembership(memberScope.knowledgeBaseId, memberScope.userId, 'guest');
+      expect((await sharing(root, fixture.reader)).canManage).toBe(false);
       expect((await request(`${base(root)}/publication`, fixture.reader, { enabled: true })).status).toBe(403);
       expect((await sharing(root)).publication).toBeNull();
-    } finally { await fixture.organization.changeMemberRole(fixture.owner.identity, { ...memberScope, role: 'member' }); }
+    } finally { await fixture.setMembership(memberScope.knowledgeBaseId, memberScope.userId, 'member'); }
   });
   test.each(['file', 'pdf'])('document guests cannot probe unrelated %s attachments, upload without edit access, or revoke library assets', async (kind) => {
     const { root } = await tree();
-    const invitation = await (await request(`${base(root)}/invitations`, fixture.owner, { email: fixture.foreign.identity.email, level: 'view' })).json();
-    expect((await request('/api/document-invitations/accept', fixture.foreign, invitation)).status).toBe(200);
+    await fixture.setMembership(root.knowledgeBaseId, fixture.foreign.identity.userId, 'guest');
+    expect((await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', fixture.foreign.identity.userId), level: 'view' })).status).toBe(200);
     const ownHash = (kind === 'pdf' ? 'c' : 'a').repeat(64), unrelatedHash = (kind === 'pdf' ? 'd' : 'b').repeat(64);
     const storage = createKnowledgeAssetStorage({ endpoint: 'http://127.0.0.1:59000', region: 'us-east-1', bucket: 'fob-knowledge', accessKeyId: 'testing', secretAccessKey: 'testing' });
     await withKnowledgeBase(fixture.pool, root.knowledgeBaseId, async db => {
@@ -197,53 +166,6 @@ describe('document sharing, permissions, history and statistics over real HTTP a
     expect(statistics.contributors[0]!.id).toBe(fixture.owner.identity.userId);
     expect((await request(`${base(root)}/statistics`, fixture.foreign)).status).not.toBe(200);
   });
-  test('live peer downgrade blocks further writes and revocation disconnects the old connection', async () => {
-    const { root } = await tree();
-    await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', fixture.reader.identity.userId), level: 'edit' });
-    const authorization = await fixture.createToken(fixture.reader, ['read', 'write']);
-    const writer = connectCollaborationClient({ port: host.port, origin: fixture.server.webOrigin, name: pageDocumentName(root), authorization });
-    try {
-      await until(async () => writer.synced());
-      insertProseMirrorBlocks(writer.document.getXmlFragment(PAGE_BODY_FRAGMENT), 0, [paragraph('Allowed edit')]);
-      await until(async () => Boolean(await withKnowledgeBase(fixture.pool, root.knowledgeBaseId, db => db.select().from(docState).where(and(eq(docState.knowledgeBaseId, root.knowledgeBaseId), eq(docState.pageId, root.pageId))).then(rows => rows.length))));
-      await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', fixture.reader.identity.userId), level: 'view' });
-      insertProseMirrorBlocks(writer.document.getXmlFragment(PAGE_BODY_FRAGMENT), 1, [paragraph('Forbidden edit', 'forbidden')]);
-      await new Promise(resolve => setTimeout(resolve, 180));
-      const [stored] = await withKnowledgeBase(fixture.pool, root.knowledgeBaseId, db => db.select().from(docState).where(and(eq(docState.knowledgeBaseId, root.knowledgeBaseId), eq(docState.pageId, root.pageId))));
-      expect(yStateToProseMirrorDoc(stored!.state, knowledgeSchema)!.textContent).not.toContain('Forbidden edit');
-      await request(`${base(root)}/permissions`, fixture.owner, { principal: principal('user', fixture.reader.identity.userId), level: null });
-      expect(host.hocuspocus.documents.get(pageDocumentName(root))?.getConnectionsCount() ?? 0).toBe(0);
-    } finally { await writer.destroy(); }
-  }, 20_000);
-  test('history names, compares and durably restores the live document with a safety snapshot', async () => {
-    const { root } = await tree();
-    const authorization = await fixture.createToken(fixture.owner, ['read', 'write']);
-    const writer = connectCollaborationClient({ port: host.port, origin: fixture.server.webOrigin, name: pageDocumentName(root), authorization });
-    try {
-      await until(async () => writer.synced());
-      insertProseMirrorBlocks(writer.document.getXmlFragment(PAGE_BODY_FRAGMENT), 0, [paragraph('Version A')]);
-      await new Promise(resolve => setTimeout(resolve, 150));
-      const a = await request(history(root), fixture.owner, { label: 'Baseline' }); expect(a.status).toBe(201);
-      const versionA = await a.json() as { checkpointId: string };
-      writer.document.transact(() => { const fragment = writer.document.getXmlFragment(PAGE_BODY_FRAGMENT); fragment.delete(0, fragment.length); insertProseMirrorBlocks(fragment, 0, [paragraph('Version B')]); });
-      await new Promise(resolve => setTimeout(resolve, 150));
-      const b = await request(history(root), fixture.owner, { label: 'Changed' }); expect(b.status).toBe(201);
-      const versionB = await b.json() as { checkpointId: string };
-      const compared = await request(`${history(root)}/${versionB.checkpointId}/compare`, fixture.owner);
-      expect(compared.status).toBe(200); expect(await compared.text()).toContain('Version A');
-      const restored = await request(`${history(root)}/${versionA.checkpointId}/restore`, fixture.owner, {});
-      expect(restored.status).toBe(200);
-      await until(async () => writer.document.getXmlFragment(PAGE_BODY_FRAGMENT).toString().includes('Version A'));
-      const [stored] = await withKnowledgeBase(fixture.pool, root.knowledgeBaseId, db => db.select().from(docState).where(and(eq(docState.knowledgeBaseId, root.knowledgeBaseId), eq(docState.pageId, root.pageId))));
-      expect(yStateToProseMirrorDoc(stored!.state, knowledgeSchema)!.textContent).toBe('Version A');
-      const listed = await (await request(history(root), fixture.owner)).json() as { checkpoints: { label: string; authorDetails: { name: string }[] }[] };
-      expect(listed.checkpoints.some(version => version.label === 'Before restore')).toBe(true);
-      expect(listed.checkpoints.some(version => version.authorDetails.some(author => author.name === 'owner'))).toBe(true);
-      expect((await request(`${history(root)}/${versionA.checkpointId}`, fixture.reader)).status).toBe(403);
-      const wrongScope = { knowledgeBaseId: fixture.beta.id, pageId: root.pageId };
-      expect((await request(`${history(wrongScope)}/${versionA.checkpointId}`, fixture.foreign)).status).toBe(403);
-    } finally { await writer.destroy(); }
-  }, 30_000);
   test('history retention preserves fifteen timestamp-tied versions and rejects another page cursor', async () => {
     const { root } = await tree(), other = await tree();
     const snapshot = prosemirrorDocToYDoc(knowledgeSchema.node('doc', null, [paragraph('Snapshot')]));
@@ -252,6 +174,13 @@ describe('document sharing, permissions, history and statistics over real HTTP a
       const first = await (await request(history(root), fixture.owner)).json() as { checkpoints: { checkpointId: string }[]; nextCursor: string };
       expect(first.checkpoints).toHaveLength(15); expect(first.nextCursor).toBeNull();
       const cursor = first.checkpoints[14]!.checkpointId;
+      const preview = await request(`${history(root)}/${cursor}`, fixture.owner);
+      expect(preview.status).toBe(200);
+      const { body: storedBody } = await preview.json() as { body: unknown };
+      expect(knowledgeSchema.nodeFromJSON(storedBody).textContent).toBe('Snapshot');
+      expect((await request(`${history(root)}/${cursor}`, fixture.reader)).status).toBe(403);
+      expect((await request(history(root), fixture.owner, { label: 'Old API' })).status).toBe(404);
+      expect((await request(`${history(root)}/${cursor}/restore`, fixture.owner, {})).status).toBe(404);
       const last = await (await request(`${history(root)}?cursor=${cursor}`, fixture.owner)).json() as { checkpoints: { checkpointId: string }[]; nextCursor: string | null };
       expect(last.checkpoints).toHaveLength(0); expect(last.nextCursor).toBeNull();
       expect(new Set([...first.checkpoints, ...last.checkpoints].map(version => version.checkpointId)).size).toBe(15);
@@ -279,22 +208,5 @@ describe('document sharing, permissions, history and statistics over real HTTP a
     await request(`${base(visible.root)}/permissions`,fixture.owner,{principal:principal('user',fixture.reader.identity.userId),level:'view'});
     await withKnowledgeBase(fixture.pool,visible.root.knowledgeBaseId,db=>db.delete(docCheckpoint).where(eq(docCheckpoint.id,checkpointId)));
     await expect(download(allowedHash)).rejects.toMatchObject({code:'ASSET_ACCESS_DENIED'});
-  });
-  test('deletion-only edits create a distinct version even when the Yjs state vector is unchanged', async () => {
-    const { root } = await tree();
-    const authorization = await fixture.createToken(fixture.owner, ['read', 'write']);
-    const writer = connectCollaborationClient({ port: host.port, origin: fixture.server.webOrigin, name: pageDocumentName(root), authorization });
-    try {
-      await until(async () => writer.synced());
-      insertProseMirrorBlocks(writer.document.getXmlFragment(PAGE_BODY_FRAGMENT), 0, [paragraph('Delete me')]);
-      await new Promise(resolve => setTimeout(resolve, 150));
-      const first = await (await request(history(root), fixture.owner, { label: 'Before deletion' })).json() as { checkpointId: string };
-      writer.document.getXmlFragment(PAGE_BODY_FRAGMENT).delete(0, 1);
-      await new Promise(resolve => setTimeout(resolve, 150));
-      const second = await (await request(history(root), fixture.owner, { label: 'After deletion' })).json() as { checkpointId: string; outcome: string };
-      expect(second.outcome).toBe('created'); expect(second.checkpointId).not.toBe(first.checkpointId);
-      const preview = await (await request(`${history(root)}/${second.checkpointId}`, fixture.owner)).json() as { body: { content?: unknown[] } };
-      expect(preview.body.content).toHaveLength(1); expect(JSON.stringify(preview.body)).not.toContain('Delete me');
-    } finally { await writer.destroy(); }
   });
 });

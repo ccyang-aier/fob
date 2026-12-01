@@ -14,7 +14,7 @@ export interface BlockDefinition<Name extends string = string> {
   readonly slash?: {
     readonly title: string;
     readonly keywords: readonly string[];
-    readonly group?: 'text' | 'layout' | 'media' | 'knowledge' | 'ai';
+    readonly group?: 'text' | 'layout' | 'media' | 'knowledge';
   };
 }
 

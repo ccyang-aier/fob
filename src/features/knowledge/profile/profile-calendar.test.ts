@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test';
-import { activityStreak, calendarDays, localPersonalProfile, profileDay } from './profile-calendar';
-import type { LocalLibrary } from '../local/local-library';
+import { activityStreak, calendarDays, profileDay } from './profile-calendar';
 
 test('calendar aligns real weeks across month/year boundaries without future clickable days', () => {
   for (const today of ['2026-11-01','2027-01-01','2028-03-01']) {
@@ -44,28 +43,4 @@ test('streak accepts an unfinished current day but ends on an actual missing day
   expect(activityStreak(calendar,'2026-11-01')).toBe(2);
   expect(activityStreak(calendar,'2026-11-02')).toBe(0);
   expect(activityStreak([...calendar,{ date: '2026-11-01',count: 3 }],'2026-11-01')).toBe(3);
-});
-
-test('local profile preserves knowledge-base boundaries, truthful timestamps and complete daily counts when paginated', () => {
-  const documents: LocalLibrary['documents'] = Array.from({ length: 45 },(_,index) => ({ id: `own-${index}`,baseId: 'own',folderId: 'folder',title: `Document ${index}`,body: { type: 'doc' },createdAt: '2026-11-01T01:00:00Z',updatedAt: '2026-11-01T01:00:00Z',starred: index === 0,deleted: false,draft: false }));
-  const library: LocalLibrary = { bases: [],tags: [],folders: [{ id: 'folder',knowledgeBaseId: 'own',name: 'Personal folder' }],documents: [...documents,{ ...documents[0],id: 'foreign',baseId: 'other' },{ ...documents[0],id: 'deleted',deleted: true },{ ...documents[0],id: 'legacy',createdAt: undefined }] };
-  const data = localPersonalProfile(library,'own',undefined,40,40,'2026-11-01');
-  expect(data.documentTotal).toBe(46);
-  expect(data.receivedCoffeeTotal).toBe(0);
-  expect(data.documents).toHaveLength(40);
-  expect(data.activities).toHaveLength(40);
-  expect(data.dayCounts.created).toBe(45);
-  expect(data.calendar).toEqual([{ date: '2026-11-01',count: 45,counts: { created: 45,commented: 0,liked: 0,subscribed: 0 } }]);
-  expect(data.saved).toHaveLength(2);
-  expect(data.activities.every(event => event.targetId.startsWith('own-'))).toBe(true);
-  expect(localPersonalProfile(library,'own','2026-10-31',80,80,'2026-11-01').activities).toEqual([]);
-  expect(localPersonalProfile(library,'own',undefined,80,80,'2026-11-01').nextDocumentOffset).toBeNull();
-  const moreDocuments = localPersonalProfile(library,'own',undefined,80,40,'2026-11-01');
-  expect(moreDocuments.documents).toHaveLength(46);
-  expect(moreDocuments.activities).toHaveLength(40);
-  expect(moreDocuments.nextActivityOffset).toBe(40);
-  const moreActivity = localPersonalProfile(library,'own',undefined,40,80,'2026-11-01');
-  expect(moreActivity.documents).toHaveLength(40);
-  expect(moreActivity.activities).toHaveLength(45);
-  expect(moreActivity.nextDocumentOffset).toBe(40);
 });

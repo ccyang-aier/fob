@@ -5,7 +5,7 @@ import type { Editor } from '@tiptap/react';
 import type { PageScope } from '@fob/shared/knowledge/contracts';
 import { knowledgeSchema } from '@fob/shared/knowledge/schema';
 import { createHistoryApi, type HistoryApi } from './history-api';
-import { checkpointBodyToNode } from './restore';
+import { checkpointBodyToNode } from './checkpoint-content';
 
 const defaultApi = createHistoryApi();
 export function useDocumentVersion(scope: PageScope, api: HistoryApi = defaultApi) {

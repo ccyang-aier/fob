@@ -39,10 +39,6 @@ export const knowledgeMessages = defineMessages({
   readAgain: ['重新读取', 'Read again'],
   readingAndLayingOut: ['正在读取并排版…', 'Reading and laying out…'],
   wordDocument: ['Word 文档', 'Word document'],
-  generatingAPreviewSendsThisDocFileTo: [
-    '生成预览会将这份 DOC 发送至 Fob 服务进行临时转换。',
-    'Generating a preview sends this DOC file to Fob for temporary conversion.',
-  ],
   generateAPaginatedViewPreservingTheOriginalLayout: [
     '生成分页阅读视图，保留原文档的排版。',
     'Generate a paginated view preserving the original layout.',

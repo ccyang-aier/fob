@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -8,6 +8,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { setLocale } from '@/lib/i18n';
 import { FolderView } from './folder-view';
 import { useFolderOverviewQuery } from './use-folder-overview-query';
+
+mock.module('../subscriptions/subscription-menu-item', () => ({ FolderSubscriptionMenuItem: () => null }));
 
 let browser: Window, root: Root;
 const originalFetch = globalThis.fetch;
@@ -33,7 +35,7 @@ const initial: Scope = { knowledgeBaseId: kb, folderId: folder, principal: 'view
 function Harness(props: Scope) {
   const query = useFolderOverviewQuery(props.knowledgeBaseId, props.folderId, props.principal, props.tab, props.q);
   const current = query.data?.pages[0];
-  return current ? <FolderView data={current} documents={query.data!.pages.flatMap(page => page.documents)} tab={props.tab} q={props.q} updating={query.isPlaceholderData} source="local" onTab={() => {}} onSearch={() => {}} onOpen={() => {}} onCreate={() => {}} onUpdate={async () => {}} /> : <div role="status">Initial loading</div>;
+  return current ? <FolderView data={current} documents={query.data!.pages.flatMap(page => page.documents)} tab={props.tab} q={props.q} updating={query.isPlaceholderData} onTab={() => {}} onSearch={() => {}} onOpen={() => {}} onCreate={() => {}} onUpdate={async () => {}} /> : <div role="status">Initial loading</div>;
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 10));
 async function render(client: QueryClient, scope: Scope) { await act(async () => { root.render(<QueryClientProvider client={client}><TooltipProvider><Harness {...scope} /></TooltipProvider></QueryClientProvider>); await settle(); }); }

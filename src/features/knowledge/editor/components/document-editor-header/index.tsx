@@ -13,28 +13,21 @@ import styles from './styles.module.css';
 export function DocumentEditorHeader({
   editor,
   title,
-  avatarName,
   starred,
   onToggleStar,
   onCreateDocument,
   canCreateDocument = true,
   menuActions,
-  presence,
   pdfNavigation,
   interactions,
 }: {
   editor: Editor | null;
-  folderName: string;
   title: string;
-  avatarName: string;
   starred: boolean;
-  onOpenSidebar: () => void;
   onToggleStar: () => void;
   onCreateDocument: () => void;
   canCreateDocument?: boolean;
-  shareDescription: string;
   menuActions: DocumentMenuActions;
-  presence?: ReactNode;
   pdfNavigation?: { open: boolean; id: string; onToggle: () => void };
   interactions?: ReactNode;
 }) {
@@ -87,27 +80,17 @@ export function DocumentEditorHeader({
         <span>{title || knowledgeT('untitledDocument')}</span>
       </div>
       <div ref={actionsRef} className={styles.actions}>
-        <span className={styles.presence}>
-          {presence ?? (
-            <span className={styles.avatar} title={avatarName || knowledgeT('me')}>
-              {Array.from(avatarName || knowledgeT('me'))[0]?.toUpperCase()}
-            </span>
-          )}
-        </span>
         <DocumentShareButton target={menuActions.target} className={`${styles.outlineButton} ${styles.shareButton}`} />
-        <button
+        {canCreateDocument && <button
           type="button"
           aria-label={knowledgeT('newDocument')}
           className={`fob-action ${styles.outlineButton} ${styles.createButton}`}
-          disabled={!canCreateDocument}
-          title={
-            canCreateDocument ? knowledgeT('newDocument') : knowledgeT('youCannotCreateDocuments')
-          }
+          title={knowledgeT('newDocument')}
           onClick={onCreateDocument}
         >
           <Plus aria-hidden size={16} />
           <span className={styles.createLabel}>{knowledgeT('new')}</span>
-        </button>
+        </button>}
         <DocumentMoreMenu
           editor={editor}
           title={title}

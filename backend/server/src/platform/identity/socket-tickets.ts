@@ -6,7 +6,7 @@ export function createFobSocketTickets(now: () => number = Date.now) {
   const tickets = new Map<string, { path: string; cookie: string; origin: string; expiresAt: number }>();
   return {
     issue(path: string, headers: Headers): string | null {
-      if (path !== '/' && !/^\/api\/knowledge\/[a-zA-Z0-9-]+\/events\/?$/.test(path)) return null;
+      if (!/^\/api\/knowledge\/[a-zA-Z0-9-]+\/events\/?$/.test(path)) return null;
       for (const [key, ticket] of tickets) if (ticket.expiresAt <= now()) tickets.delete(key);
       if (tickets.size >= 1024 || !headers.get('cookie')) return null;
       const key = randomUUID();

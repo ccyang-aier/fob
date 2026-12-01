@@ -207,7 +207,7 @@ export function DatabaseViewNodeView({ scope, ...props }: NodeViewProps & { scop
             </>
           ) : (
             <div className={styles.empty}>
-              {knowledgeT('localKnowledgeBasesDoNotHaveDatabaseResources')}
+              {knowledgeT('databaseScopeUnavailable')}
             </div>
           )}
           {databaseId ? (

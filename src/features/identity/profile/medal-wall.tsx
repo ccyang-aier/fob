@@ -51,7 +51,7 @@ export function MedalWall({ awards,progress,initialMedal,onClose }:{awards:reado
           <div className={styles.goalTrack} aria-hidden><i style={{ width:`${Math.min(1,(currentProgress?.value ?? 0)/medal.target)*100}%` }} /></div>
           {selectedDate ? <p>{t('unlockedOn',{ date:dates.format(new Date(selectedDate)) })}</p> : null}
         </div>
-        <MedalRecipients key={selected} medal={selected} awards={awards} />
+        <MedalRecipients key={selected} medal={selected} />
       </aside>
     </div></div>
   </dialog>;

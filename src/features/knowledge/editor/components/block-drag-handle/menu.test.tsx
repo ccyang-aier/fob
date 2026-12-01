@@ -37,9 +37,11 @@ afterAll(async () => {
 });
 
 async function open() {
+  const handle = document.querySelector<HTMLButtonElement>('[data-block-drag-handle]')!;
+  if (handle.getAttribute('aria-expanded') === 'true') await act(async () => handle.click());
   await act(async () => {
     editor.view.dom.querySelector('p')!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 130, clientY: 110 }));
-    document.querySelector<HTMLButtonElement>('[data-block-drag-handle]')!.click();
+    handle.click();
   });
   for (let turn = 0; turn < 20 && !document.querySelector('[data-block-menu]'); turn++) await act(async () => { await Bun.sleep(0); });
 }
@@ -47,8 +49,10 @@ async function open() {
 test('clicking the grip opens the real menu and copies a link for the clicked block', async () => {
   const initial = editor.getJSON();
   await open();
-  expect(document.querySelector('[data-block-menu]')?.textContent).toContain('暂无此块的编辑记录');
-  const copy = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === '复制链接')!;
+  const menu = document.querySelector('[data-block-menu]');
+  expect(menu).not.toBeNull();
+  expect(menu?.textContent).not.toContain('暂无此块的编辑记录');
+  const copy = [...menu!.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === '复制链接')!;
   expect(copy).toBeDefined();
   await act(async () => copy.click());
   const link = new URL(captured);

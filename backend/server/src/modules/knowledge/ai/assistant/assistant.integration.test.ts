@@ -4,11 +4,10 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { AssistantStreamEvent, PageScope } from '@fob/shared/knowledge/contracts';
 import { principal, assistantConversationSchema, assistantSettingsSchema, assistantConversationListSchema } from '@fob/shared/knowledge/contracts';
 import { knowledgeSchema } from '@fob/shared/knowledge/schema';
-import { collectSuggestions } from '@fob/shared/knowledge/schema/suggestions';
 import { createPermissionsFixture, type PermissionsFixture, type PermissionTestActor } from '../../permissions/permissions-test-fixture';
 import { withKnowledgeBase } from '../../../../platform/database/resources/transaction';
 import { docState, page, aiTask, aiUsage, assistantPreference, knowledgeBaseModelCredential as modelCredential } from '../../../../platform/database/resources/schema';
-import { prosemirrorDocToYDoc, yStateToProseMirrorDoc } from '../../import-export/y-encoding';
+import { prosemirrorDocToYDoc } from '../../import-export/y-encoding';
 import { refreshPageBlockIndex } from '../../search/indexer';
 import { replaceAuthorizedPageAcl } from '../../permissions';
 import { createModelGateway } from '../gateway';
@@ -148,19 +147,6 @@ test('missing document pages fail before persistence or model calls rather than 
   expect(after).toEqual(before); expect(calls).toHaveLength(0);
 });
 
-test('a page-less answer still requires permission on an explicitly chosen suggestion target', async () => {
-  const viewTarget = (await fixture.tree({ parents: [null], defaultAccess: 'view' })).root, editTarget = (await fixture.tree({ parents: [null], defaultAccess: 'edit' })).root;
-  await seed(viewTarget, '只读目标', '只读正文。'); await seed(editTarget, '可编辑目标', '可编辑正文。'); await fixture.drain();
-  behaviour = 'hello';
-  const response = await request('ask', fixture.reader, { requestId: randomUUID(), pageId: null, question: '你好', mode: 'knowledgeBase' });
-  const events = (await response.text()).trim().split('\n').map(line => JSON.parse(line) as AssistantStreamEvent), id = started(events), turn = finished(events);
-  expect(turn.pageId).toBeNull();
-  expect((await request(`conversations/${id}/apply`, fixture.reader, { pageId: viewTarget.pageId, turnId: turn.id })).status).toBe(403);
-  expect((await request(`conversations/${id}/apply`, fixture.reader, { pageId: editTarget.pageId, turnId: turn.id })).status).toBe(200);
-  const state = await withKnowledgeBase(fixture.pool, fixture.alpha.id, async db => (await db.select().from(docState).where(eq(docState.pageId, editTarget.pageId)))[0]!);
-  expect(yStateToProseMirrorDoc(state.state, knowledgeSchema)!.textContent).toContain('我在，想聊点什么');
-});
-
 test('private provider HTTP lifecycle routes explicit and default model choices without exposing credentials', async () => {
   const input = { name: 'Personal gateway', protocol: 'openai-compatible', baseUrl: 'https://models.example/v1', apiKey: 'http-synthetic-only', models: [{ id: 'chosen-model', name: 'Chosen' }] };
   const created = await request('connections', fixture.owner, input); expect(created.status).toBe(201);
@@ -223,7 +209,7 @@ test('administrator usage summarizes the knowledge base while retaining the init
   expect((await fixture.admin.query('SELECT user_id FROM resources.ai_usage WHERE knowledge_base_id=$1 AND id=ANY($2::uuid[]) ORDER BY user_id', [fixture.alpha.id, records.map(item => item.id)])).rows.map(item => item.user_id).sort()).toEqual(records.map(item => item.userId).sort());
 });
 
-test('real HTTP ask persists a private conversation, validates sources and writes one reviewable suggestion', async () => {
+test('real HTTP ask validates sources and persists a private conversation', async () => {
   const { pages } = await fixture.tree({ parents: [null] }); const scope = pages[0]!;
   await seed(scope, '项目计划', '项目将在六月上线。'); await fixture.drain();
   const input = { requestId: randomUUID() }, events = await ask(scope.pageId, fixture.owner, input), turn = finished(events), id = started(events);
@@ -233,11 +219,7 @@ test('real HTTP ask persists a private conversation, validates sources and write
   expect((await request(`conversations/${id}`, fixture.foreign)).status).toBe(401);
   const replay = await ask(scope.pageId, fixture.owner, { ...input, conversationId: id }); expect(finished(replay).id).toBe(turn.id);
   const reconnected = await ask(scope.pageId, fixture.owner, input); expect(started(reconnected)).toBe(id); expect(calls).toHaveLength(1);
-  expect((await request(`conversations/${id}/apply`, fixture.reader, { pageId: scope.pageId, turnId: turn.id })).status).toBe(404);
-  const applied = await request(`conversations/${id}/apply`, fixture.owner, { pageId: scope.pageId, turnId: turn.id }); expect(applied.status).toBe(200);
-  expect((await request(`conversations/${id}/apply`, fixture.owner, { pageId: scope.pageId, turnId: turn.id })).status).toBe(200);
-  const stored = await withKnowledgeBase(fixture.pool, scope.knowledgeBaseId, async db => (await db.select().from(docState).where(eq(docState.pageId, scope.pageId)))[0]!);
-  const doc = yStateToProseMirrorDoc(stored.state, knowledgeSchema); if (!doc) throw new Error('Body missing'); expect(doc.textContent).toContain('项目将在六月上线'); expect(doc.textContent).toContain('项目六月上线'); expect(collectSuggestions(doc)).toHaveLength(1);
+  expect((await request(`conversations/${id}/apply`, fixture.owner, { pageId: scope.pageId, turnId: turn.id })).status).toBe(404);
   expect((await request(`conversations/${id}`, fixture.owner, {}, 'DELETE')).status).toBe(200); expect((await request(`conversations/${id}`)).status).toBe(404);
 });
 
@@ -269,13 +251,12 @@ test('all members use the knowledge-base defaults without personal setup while k
   expect((await withKnowledgeBase(fixture.pool, fixture.alpha.id, db => db.select().from(assistantPreference).where(eq(assistantPreference.knowledgeBaseId, fixture.alpha.id))))[0]!.settings).toEqual({});
 });
 
-test('cancellation preserves the partial answer and the server rejects a forged answer payload', async () => {
+test('cancellation preserves the partial answer', async () => {
   const { pages } = await fixture.tree({ parents: [null] }); await seed(pages[0]!, '取消验证', '项目六月上线。'); await fixture.drain();
   const authority = await actorContext(); const events: AssistantStreamEvent[] = []; let id = ''; behaviour = 'cancel';
   try { await service.ask(authority, { pageId: pages[0]!.pageId, question: '项目', mode: 'document', tier: 'fast', requestId: randomUUID() }, { signal: new AbortController().signal, refresh: async () => authority, emit: async event => { events.push(event); if (event.type === 'start') id = event.conversationId; if (event.type === 'delta') service.cancel(authority, id); } }); }
   finally { behaviour = 'normal'; }
   expect(finished(events).status).toBe('cancelled'); expect(finished(events).answer).toContain('六月');
-  const forged = await request(`conversations/${id}/apply`, fixture.owner, { pageId: pages[0]!.pageId, turnId: finished(events).id, markdown: 'forged' }); expect(forged.status).toBe(400);
 });
 
 test('conversation retention is physically bounded and nonmembers cannot reach the assistant', async () => {
@@ -305,25 +286,4 @@ test('editing source blocks removes stale anchors while retaining authorized con
   try { await withKnowledgeBase(fixture.pool, scope.knowledgeBaseId, async db => { await db.update(docState).set({ state: body.state, stateVector: body.stateVector }).where(eq(docState.pageId, scope.pageId)); await refreshPageBlockIndex(db, scope); }); } finally { body.ydoc.destroy(); }
   const history = assistantConversationSchema.parse(await (await request(`conversations/${id}`)).json());
   expect(history.title).toBe('项目上线日期'); expect(history.turns[0]!.status).toBe('done'); expect(history.turns[0]!.answer).toContain('项目六月上线'); expect(history.turns[0]!.answer).not.toContain('fob-source:'); expect(history.turns[0]!.sources).toEqual([]);
-});
-
-test('apply rechecks source access inside the permission fence before writing', async () => {
-  const sourceTree = await fixture.tree({ defaultAccess: 'edit', parents: [null] }), targetTree = await fixture.tree({ defaultAccess: 'edit', parents: [null] });
-  await seed(sourceTree.root, '来源', '项目六月上线。'); await seed(targetTree.root, '目标', '目标正文'); await fixture.drain();
-  const events = await ask(sourceTree.root.pageId, fixture.reader), id = started(events), turn = finished(events), reader = await actorContext(fixture.reader);
-  const originalGet = service.conversations.get; let first = true;
-  service.conversations.get = async (actor, conversationId) => {
-    const conversation = await originalGet(actor, conversationId);
-    if (first) {
-      first = false;
-      await fixture.admin.query('UPDATE resources.page SET inherits_permissions=false WHERE knowledge_base_id=$1 AND id=$2', [fixture.alpha.id, sourceTree.root.pageId]);
-      await withKnowledgeBase(fixture.pool, fixture.alpha.id, db => replaceAuthorizedPageAcl(db, { ...sourceTree.root, grants: [{ principal: principal('user', fixture.owner.identity.userId), level: 'full' }] }));
-      await fixture.drain();
-    }
-    return conversation;
-  };
-  try { await expect(service.apply(reader, id, turn.id, targetTree.root.pageId)).rejects.toMatchObject({ code: 'answer_unavailable' }); }
-  finally { service.conversations.get = originalGet; }
-  const stored = await withKnowledgeBase(fixture.pool, fixture.alpha.id, async db => (await db.select().from(docState).where(eq(docState.pageId, targetTree.root.pageId)))[0]!);
-  expect(yStateToProseMirrorDoc(stored.state, knowledgeSchema)!.textContent).toBe('目标正文');
 });

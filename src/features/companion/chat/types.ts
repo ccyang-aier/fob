@@ -1,11 +1,11 @@
 import type { AssistantConversation, AssistantSettings, AssistantTurn } from '@fob/shared/knowledge/contracts';
 
 export type CompanionChatMode = 'document' | 'knowledgeBase';
-export type CompanionDocumentContext = { pageId: string; title: string; editable?: boolean };
+export type CompanionDocumentContext = { pageId: string; title: string };
 
 /** Published by the active workspace; never inferred from page DOM or URL text. */
 export type CompanionChatContext = {
-  status: 'checking' | 'ready' | 'signed-out' | 'no-knowledge-base' | 'local' | 'error';
+  status: 'checking' | 'ready' | 'signed-out' | 'no-knowledge-base' | 'error';
   userId: string | null;
   knowledgeBaseId: string | null;
   knowledgeBaseName: string;

@@ -1,11 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { Window } from 'happy-dom';
-import * as Y from 'yjs';
-import { ySyncPluginKey } from 'y-prosemirror';
 import { createKnowledgeExtensions, createBlockIdExtension } from '@fob/shared/knowledge/schema';
-import { createPageUndo } from '../../collaboration/page-undo';
-import { pageCollaborationExtension } from '../page-collaboration';
 import { exportDocumentHtml } from '../export/document-html-export';
 import { revealBlockInEditor } from '../open-target';
 import { createHeadingSectionsPlugin, headingSectionsKey, toggleHeadingSection } from './heading-sections';
@@ -59,26 +55,4 @@ test('rendered HTML export includes folded paragraphs and restores the actual ed
     expect([...headingSectionsKey.getState(editor.state)!.folded]).toEqual(['heading-1']);
     await output.happyDOM.abort();
   } finally { cleanup(); }
-});
-
-test('fold state stays local to a collaborative reader and cannot enter Yjs or shared undo', () => {
-  const shared = new Y.Doc();
-  const undo = createPageUndo({ document: shared, bindingOrigins: [ySyncPluginKey] });
-  const editor = new Editor({ extensions: [...createKnowledgeExtensions(), createBlockIdExtension({ pageId: 'heading-fold-test' }), pageCollaborationExtension(shared, undo)] });
-  try {
-    editor.commands.setContent('<h1>Heading</h1><p>Body</p>');
-    editor.registerPlugin(createHeadingSectionsPlugin());
-    undo.local.stopCapturing();
-    const snapshot = Y.encodeStateAsUpdate(shared);
-    const updates: unknown[] = [];
-    shared.on('update', (update) => updates.push(update));
-    const id = editor.state.doc.firstChild!.attrs.blockId;
-    toggleHeadingSection(editor.view, id);
-    expect(updates).toEqual([]);
-    expect(Y.encodeStateAsUpdate(shared)).toEqual(snapshot);
-    expect([...headingSectionsKey.getState(editor.state)!.folded]).toEqual([id]);
-    editor.unregisterPlugin(headingSectionsKey);
-    expect(undo.undo()).toBe(true);
-    expect(editor.state.doc.textContent).toBe('');
-  } finally { editor.destroy(); undo.destroy(); shared.destroy(); }
 });

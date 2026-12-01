@@ -9,11 +9,9 @@ import { Button } from '@/components/ui/button';
 import { NavigationDialogPortal } from './navigation/navigation-dialog-portal';
 import { DialogButton, ModalDialog } from './organization/ui';
 import styles from './knowledge-empty-state.module.css';
-import { messages as folderMessages } from './local/local-folder.messages';
 
-export function KnowledgeEmptyState({ onCreate, onOpenLocal }: { onCreate: () => void; onOpenLocal?: () => void }) {
+export function KnowledgeEmptyState({ onCreate, signedIn = true }: { onCreate: () => void; signedIn?: boolean }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
-  const { t: folderT } = useTranslation(folderMessages);
 
   const [helpOpen, setHelpOpen] = useState(false);
   const learnButton = useRef<HTMLButtonElement>(null);
@@ -42,9 +40,8 @@ export function KnowledgeEmptyState({ onCreate, onOpenLocal }: { onCreate: () =>
         <div className={styles.actions}>
           <Button onClick={onCreate} className={styles.create}>
             <Plus size={16} aria-hidden />
-            {knowledgeT('newKnowledgeBase')}
+            {knowledgeT(signedIn ? 'newKnowledgeBase' : 'signIn')}
           </Button>
-          {onOpenLocal && <Button variant="outline" className={styles.learn} onClick={onOpenLocal}>{folderT('open')}</Button>}
           <Button
             ref={learnButton}
             variant="ghost"
@@ -94,19 +91,15 @@ export function KnowledgeEmptyState({ onCreate, onOpenLocal }: { onCreate: () =>
                     onCreate();
                   }}
                 >
-                  {knowledgeT('newKnowledgeBase')}
+                  {knowledgeT(signedIn ? 'newKnowledgeBase' : 'signIn')}
                 </DialogButton>
               </>
             }
           >
             <dl className={styles.help}>
               <div>
-                <dt>{knowledgeT('localKnowledgeBase')}</dt>
-                <dd>{knowledgeT('storedInThisBrowserForPersonalUseSigning')}</dd>
-              </div>
-              <div>
-                <dt>{knowledgeT('serverKnowledgeBase')}</dt>
-                <dd>{knowledgeT('createOneAfterSigningInThenShareAnd')}</dd>
+                <dt>{knowledgeT('onlineKnowledgeBase')}</dt>
+                <dd>{knowledgeT('onlineKnowledgeBaseDescription')}</dd>
               </div>
             </dl>
           </ModalDialog>

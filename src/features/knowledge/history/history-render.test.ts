@@ -8,7 +8,7 @@ import { Schema as PmSchema } from '@tiptap/pm/model';
 const dom = new Window();
 (globalThis as { document?: unknown }).document = dom.document;
 (globalThis as { window?: unknown }).window = dom;
-const { renderCheckpointHtml } = await import('./restore');
+const { renderCheckpointHtml } = await import('./checkpoint-content');
 
 const schema = new PmSchema({
   nodes: {

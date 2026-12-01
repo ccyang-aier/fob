@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { PermissionLabel } from './management-ui';
+import styles from './permission-select.module.css';
 
 export type PermissionOption = { value: string; label: string; description: string };
 
@@ -74,7 +74,7 @@ export function PermissionSelect({
               )}
             >
               <span className="min-w-0 flex-1">
-                <PermissionLabel value={option.value}>{option.label}</PermissionLabel>
+                <span className={styles.badge} data-permission={option.value === 'explicit' || option.value === '' ? 'none' : option.value}>{option.label}</span>
                 <span className="mt-0.5 block text-[11px] leading-relaxed text-[var(--muted-strong)]">
                   {option.description}
                 </span>

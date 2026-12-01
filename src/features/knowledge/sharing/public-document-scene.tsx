@@ -7,7 +7,7 @@ import { getFobApiOrigin } from '@/lib/fob-api-endpoint';
 import { useTranslation } from '@/lib/i18n';
 import { AppAlert } from '@/components/app-alert';
 import { Button } from '@/components/ui/button';
-import { renderCheckpointHtml } from '../history/restore';
+import { renderCheckpointHtml } from '../history/checkpoint-content';
 import { messages } from './collaboration.messages';
 import styles from './document-collaboration.module.css';
 

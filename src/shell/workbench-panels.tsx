@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DocumentTabContext, type TabDocument } from '@/features/knowledge/editor/document-tab-context';
-import { TemplatesPage } from '@/features/knowledge/templates/templates-page';
 import { KnowledgePage } from '@/features/knowledge/knowledge-page';
 import { KnowledgeNavigationScope } from '@/features/knowledge/navigation/system-navigation';
-import { KnowledgeMembersPage } from '@/features/knowledge/organization/knowledge-members-page';
 import { useKnowledgeBaseResources } from '@/features/knowledge/data/knowledge-base-resources';
 import { PageVisibility } from '@/lib/page-visibility';
 import { PageSessionNamespace } from '@/lib/page-session-state';
@@ -15,10 +13,9 @@ import { useTranslation } from '@/lib/i18n';
 import { messages } from './i18n/navigation-sidebar.messages';
 import styles from './workbench-shell.module.css';
 
-export function WorkbenchPanels({ tabs, active, split, navigationOwner = active, onActivateNavigation, onReportDocument, onSplitDocument, onTogglePin, onResizeSplit, onReportTitle }: {
+export function WorkbenchPanels({ tabs, active, split, onActivateNavigation, onReportDocument, onSplitDocument, onTogglePin, onResizeSplit, onReportTitle }: {
   tabs: WorkbenchTab[]; active: string;
   split?: WorkbenchSplit;
-  navigationOwner?: string;
   onActivateNavigation?: (key: string) => void;
   onReportDocument: (key: string, document: TabDocument | null) => void;
   onSplitDocument: (key: string, document: TabDocument) => void;
@@ -34,12 +31,12 @@ export function WorkbenchPanels({ tabs, active, split, navigationOwner = active,
     if (host.current) observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
-  // Tab order must not move live editor/iframe hosts in the document.
+  // Tab order must preserve mounted reader and preview hosts.
   return <div ref={host} className={styles.panels} data-split={Boolean(split)} data-stacked={stacked} style={{ '--split-ratio': `${split?.ratio ?? 50}%` } as CSSProperties}>{tabs.toSorted((a, b) => a.instance - b.instance).map(tab => {
     const pane = split?.left === tab.key ? 'left' : split?.right === tab.key ? 'right' : undefined;
     const visible = tab.key === active || Boolean(pane);
-    // Keep actual DOM/editors mounted: hiding must not destroy collaboration or undo.
-    return <PageSessionNamespace key={`${scopeKey}:${tab.instance}:${tab.revision ?? 0}`} name={`page:${tab.instance}`}><KnowledgeNavigationScope selected={tab.key === navigationOwner} visible={visible} activate={() => onActivateNavigation?.(tab.key)}><DocumentTabPanel tab={tab} visible={visible} pane={pane} onActivate={onActivateNavigation} onReport={onReportDocument} onReportTitle={onReportTitle} onSplit={onSplitDocument} onPin={onTogglePin} /></KnowledgeNavigationScope></PageSessionNamespace>;
+    // Keep the DOM mounted when hidden so document and preview state survive tab changes.
+    return <PageSessionNamespace key={`${scopeKey}:${tab.instance}:${tab.revision ?? 0}`} name={`page:${tab.instance}`}><KnowledgeNavigationScope selected={tab.key === active} visible={visible} activate={() => onActivateNavigation?.(tab.key)}><DocumentTabPanel tab={tab} visible={visible} pane={pane} onActivate={onActivateNavigation} onReport={onReportDocument} onReportTitle={onReportTitle} onSplit={onSplitDocument} onPin={onTogglePin} /></KnowledgeNavigationScope></PageSessionNamespace>;
   })}{split && <SplitHandle host={host} ratio={split.ratio} stacked={stacked} onResize={onResizeSplit} />}</div>;
 }
 
@@ -55,7 +52,7 @@ function DocumentTabPanel({ tab, visible, pane, onActivate, onReport, onSplit, o
   const reportTitle = useCallback((title: string | null) => onReportTitle?.(tab.key, title), [onReportTitle, tab.key]);
   const value = useMemo(() => ({ search: tab.search, document: tab.document, pinned: Boolean(tab.pinned), reportDocument, splitDocument, togglePin, reportTitle }), [tab.search, tab.document, tab.pinned, reportDocument, splitDocument, togglePin, reportTitle]);
   return <DocumentTabContext value={value}><WorkbenchPanel tab={tab} visible={visible} pane={pane} onActivate={() => onActivate?.(tab.key)}>
-    {tab.view === 'members' ? <KnowledgeMembersPage /> : tab.view === 'templates' ? <TemplatesPage /> : <KnowledgePage />}
+    <KnowledgePage />
   </WorkbenchPanel></DocumentTabContext>;
 }
 

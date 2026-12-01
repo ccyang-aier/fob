@@ -143,10 +143,6 @@ export function createAssistantConversations(pool: Pool) {
     // Removing a conversation also stops its abandoned producer.
     return !rows.length || rows[0]!.requested === true;
   }
-  async function pendingApplyTurnIds(actor: KnowledgeRequestContext) {
-    const rows = await withKnowledgeBase(pool, actor.knowledgeBaseId, db => db.select({ state: aiTask.state }).from(aiTask).where(own(actor)));
-    return rows.flatMap(row => turnsOf(row.state).filter(turn => turn.status === 'done' && !turn.appliedPageId).map(turn => turn.id)).slice(-200);
-  }
-  return { get, begin, save, list, remove, visible, requestCancel, cancellationRequested, pendingApplyTurnIds };
+  return { get, begin, save, list, remove, visible, requestCancel, cancellationRequested };
 }
 export type AssistantConversations = ReturnType<typeof createAssistantConversations>;

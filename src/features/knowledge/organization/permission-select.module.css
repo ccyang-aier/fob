@@ -1,0 +1,6 @@
+.badge { display:inline-flex; align-items:center; justify-content:center; flex:none; min-height:22px; padding:2px 8px; border:1px solid transparent; border-radius:5px; color:var(--ink-soft); font-size:11px; font-weight:500; line-height:1.4; white-space:nowrap; }
+.badge[data-permission='none'] { color:var(--muted-strong); background:var(--surface-subtle); }
+.badge[data-permission='comment'] { color:light-dark(#805312,#edc47e); background:light-dark(#fff1d7,#48351d); }
+.badge[data-permission='full'] { color:light-dark(#70468f,#cbb3eb); background:light-dark(#f0e8f6,#35283f); }
+.badge[data-permission='view'] { color:light-dark(#365e94,#a1c0ee); background:light-dark(#eaf1fc,#20334e); }
+.badge[data-permission='edit'] { color:light-dark(#356532,#a1d09e); background:light-dark(#eaf5e6,#243e26); }

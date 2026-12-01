@@ -38,7 +38,6 @@ export const assistantApi = {
   get: (base: string, id: string, signal?: AbortSignal) => json(base, `conversations/${id}`, assistantConversationSchema, { signal }),
   remove: (base: string, id: string, signal?: AbortSignal) => request(base, `conversations/${id}`, { method: 'DELETE', body: '{}', signal }),
   cancel: (base: string, id: string, signal?: AbortSignal) => request(base, `conversations/${id}/cancel`, { method: 'POST', body: '{}', signal }),
-  apply: (base: string, id: string, turnId: string, pageId: string, signal?: AbortSignal) => json(base, `conversations/${id}/apply`, z.object({ applied: z.boolean(), pageId: z.string() }), { method: 'POST', body: JSON.stringify({ turnId, pageId }), signal }),
   async ask(base: string, input: AssistantAsk, signal: AbortSignal, emit: (event: AssistantStreamEvent) => void) {
     const response = await request(base, 'ask', { method: 'POST', body: JSON.stringify(input), signal });
     if (!response.body) throw new AssistantRequestError('invalid_response');

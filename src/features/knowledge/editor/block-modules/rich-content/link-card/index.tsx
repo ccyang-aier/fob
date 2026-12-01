@@ -24,8 +24,7 @@ export function LinkCardNodeView(props: NodeViewProps & { context: EditorBlockCo
   const [attempt, setAttempt] = useState(0);
   const [request, setRequest] = useState<{ url: string; error: boolean } | null>(null);
   const { editor, updateAttributes } = props;
-  const knowledgeBaseId = props.context.localKnowledgeBaseId ?? props.context.scope?.knowledgeBaseId ?? props.context.knowledgeBaseId;
-  const source = props.context.localKnowledgeBaseId ? 'local' : 'server';
+  const knowledgeBaseId = props.context.scope?.knowledgeBaseId ?? props.context.knowledgeBaseId;
   useEffect(() => {
     if (!url || fetched || editing || !editor.isEditable) return;
     let active = true;
@@ -34,13 +33,13 @@ export function LinkCardNodeView(props: NodeViewProps & { context: EditorBlockCo
     void (async () => {
       if (!knowledgeBaseId) throw new Error('MISSING_LIBRARY');
       const { origin } = await getFobApiOrigin();
-      const response = await fetch(`${origin}/api/knowledge/${knowledgeBaseId}/rich-content/link-preview`, { method: 'POST', credentials: source === 'server' ? 'include' : 'omit', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source, url }), signal: controller.signal });
+      const response = await fetch(`${origin}/api/knowledge/${knowledgeBaseId}/rich-content/link-preview`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }), signal: controller.signal });
       if (!response.ok) throw new Error('PREVIEW_UNAVAILABLE');
       const metadata = linkPreviewSchema.parse(await response.json());
       if (!controller.signal.aborted && !editor.isDestroyed && editor.isEditable) updateAttributes({ title: metadata.title, description: metadata.description, image: metadata.image, siteName: metadata.siteName, fetched: true });
     })().catch(() => { if (active) setRequest({ url, error: true }); }).finally(() => clearTimeout(timer));
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [url, fetched, editing, editor, updateAttributes, knowledgeBaseId, source, attempt]);
+  }, [url, fetched, editing, editor, updateAttributes, knowledgeBaseId, attempt]);
 
   const convert = (kind: 'link' | 'embed') => {
     if (!url || !editor.isEditable) return;

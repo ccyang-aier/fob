@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, mock, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -7,6 +7,8 @@ import type { TooltipProvider as Provider } from '@/components/ui/tooltip';
 import { setLocale } from '@/lib/i18n';
 import type { FolderBulkAction } from './folder-actions';
 import type { FolderView as View } from './folder-view';
+
+mock.module('../subscriptions/subscription-menu-item', () => ({ FolderSubscriptionMenuItem: () => null }));
 
 let browser: Window, root: Root, generation = 0;
 let FolderView: typeof View;
@@ -29,7 +31,7 @@ afterAll(async () => { await act(async () => root.unmount()); await browser.happ
 
 async function render(options: { fresh?: boolean; q?: string; fail?: boolean; documents?: DiscoveryDocument[]; metadata?: FolderMetadata; tab?: FolderTab; update?: (patch: Partial<FolderMetadata> & { name?: string }) => Promise<void> } = {}) {
   if (options.fresh) { generation++; calls = []; }
-  await act(async () => root.render(<TooltipProvider><FolderView key={generation} data={{ ...data, folder: { ...data.folder, metadata: options.metadata ?? {} } }} documents={options.documents ?? documents} tab={options.tab ?? 'documents'} onTab={() => {}} q={options.q ?? ''} onSearch={() => {}} onOpen={() => {}} onCreate={() => {}} onUpdate={options.update ?? (async () => {})} source="local" viewerId="viewer" actions={{ starredIds: [], draftIds: [], folders: [{ id: 'folder', name: 'Research' }, { id: 'destination', name: 'Notes' }], canWrite: true, run: async (action, ids, folder) => { calls.push({ action, ids, folder }); if (options.fail) throw new Error('Permission changed'); } }} /></TooltipProvider>));
+  await act(async () => root.render(<TooltipProvider><FolderView key={generation} data={{ ...data, folder: { ...data.folder, metadata: options.metadata ?? {} } }} documents={options.documents ?? documents} tab={options.tab ?? 'documents'} onTab={() => {}} q={options.q ?? ''} onSearch={() => {}} onOpen={() => {}} onCreate={() => {}} onUpdate={options.update ?? (async () => {})} viewerId="viewer" actions={{ starredIds: [], draftIds: [], folders: [{ id: 'folder', name: 'Research' }, { id: 'destination', name: 'Notes' }], canWrite: true, run: async (action, ids, folder) => { calls.push({ action, ids, folder }); if (options.fail) throw new Error('Permission changed'); } }} /></TooltipProvider>));
 }
 async function click(selector: string) { const element = document.querySelector<HTMLButtonElement>(selector); expect(element).not.toBeNull(); await act(async () => element!.click()); }
 

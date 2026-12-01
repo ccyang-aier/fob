@@ -59,6 +59,7 @@ export function ExpandedPrimarySidebar({
   onProjectAction,
   onTagAction,
   onDocumentAction,
+  canEditDocuments,
   onToggleSection,
   onNewProject,
   onCreateTag,
@@ -88,6 +89,7 @@ export function ExpandedPrimarySidebar({
   onProjectAction: (id: string, action: SidebarProjectAction) => void;
   onTagAction: (id: string, action: SidebarTagAction) => void;
   onDocumentAction: (id: string, action: DocumentAction) => void;
+  canEditDocuments: boolean;
   onToggleSection: (section: SidebarSectionId) => void;
   onNewProject: () => void;
   onCreateTag: (name: string) => void;
@@ -178,6 +180,7 @@ export function ExpandedPrimarySidebar({
                     onSelectProject={onSelectProject}
                     onSelectDocument={onSelectDocument}
                     onProjectAction={onProjectAction}
+                    canEditDocuments={canEditDocuments}
                     onDocumentAction={onDocumentAction}
                   />
                 ))}
@@ -237,6 +240,7 @@ export function ExpandedPrimarySidebar({
                     onToggle={onToggleTag}
                     onSelectDocument={onSelectTagDocument}
                     onTagAction={onTagAction}
+                    canEditDocuments={canEditDocuments}
                     onDocumentAction={onDocumentAction}
                   />
                 ))}
@@ -269,6 +273,7 @@ export function ExpandedPrimarySidebar({
                 notes={recentNotes}
                 activeRecentId={activeDocumentLocation === 'recent' ? activeDocumentId : null}
                 onSelectRecent={onSelectRecent}
+                canEditDocuments={canEditDocuments}
                 onDocumentAction={onDocumentAction}
               />
             </div>

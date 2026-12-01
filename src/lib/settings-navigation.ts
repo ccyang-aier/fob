@@ -7,9 +7,6 @@ export type SettingsSection = 'appearance' | 'general' | 'ai' | 'about';
 
 export function openSettings(section: SettingsSection = 'general') {
   const url = new URL(window.location.href);
-  if (url.searchParams.get('view') !== 'settings') {
-    url.searchParams.set('returnView', url.searchParams.get('view') ?? 'knowledge');
-  }
   url.searchParams.set('view', 'settings');
   url.searchParams.set('section', section);
   replaceWorkbenchLocation(url);
@@ -23,9 +20,7 @@ export function setSettingsSection(section: SettingsSection) {
 
 export function closeSettings() {
   const url = new URL(window.location.href);
-  const target = url.searchParams.get('returnView');
-  if (target === 'members' || target === 'templates') url.searchParams.set('view', target);
-  else url.searchParams.delete('view');
+  url.searchParams.delete('view');
   url.searchParams.delete('returnView');
   url.searchParams.delete('section');
   replaceWorkbenchLocation(url);

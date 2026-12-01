@@ -13,11 +13,9 @@ import styles from './page-link.module.css';
 
 export function PageLinkNodeView({
   knowledgeBaseId,
-  getLocalPages,
   ...props
 }: NodeViewProps & {
   knowledgeBaseId?: string;
-  getLocalPages?: () => readonly ReferencePageChoice[];
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
 
@@ -35,7 +33,7 @@ export function PageLinkNodeView({
   const selecting = open || !pageId || !targetKnowledgeBaseId;
 
   useEffect(() => {
-    if (!selecting || getLocalPages || !knowledgeBaseId) return;
+    if (!editor.isEditable || !selecting || !knowledgeBaseId) return;
     const controller = new AbortController();
     fetchReferencePages(controller.signal)
       .then((pages) => {
@@ -45,15 +43,10 @@ export function PageLinkNodeView({
         if (!controller.signal.aborted) setRemote({ knowledgeBaseId, pages: [], status: 'failed' });
       });
     return () => controller.abort();
-  }, [selecting, knowledgeBaseId, getLocalPages]);
+  }, [editor, selecting, knowledgeBaseId]);
 
-  const pages =
-    getLocalPages?.() ?? (remote.knowledgeBaseId === knowledgeBaseId ? remote.pages : []);
-  const status = getLocalPages
-    ? 'idle'
-    : remote.knowledgeBaseId === knowledgeBaseId
-      ? remote.status
-      : 'loading';
+  const pages = remote.knowledgeBaseId === knowledgeBaseId ? remote.pages : [];
+  const status = remote.knowledgeBaseId === knowledgeBaseId ? remote.status : 'loading';
   const matches = pages
     .filter((page) => page.title.toLowerCase().includes(query.toLowerCase()))
     .slice(0, 30);

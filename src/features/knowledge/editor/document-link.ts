@@ -1,4 +1,4 @@
-export type DocumentLinkTarget = { knowledgeBaseId: string; pageId: string; source: 'local' | 'server' };
+export type DocumentLinkTarget = { knowledgeBaseId: string; pageId: string; source: 'server' };
 
 export function documentLink(location: string, target: DocumentLinkTarget): string {
   const url = new URL('/', location);
@@ -20,8 +20,8 @@ export function readDocumentLink(location: string): DocumentLinkTarget | null {
   const pageId = params.get('document');
   const knowledgeBaseId = params.get('knowledgeBase');
   const source = params.get('source');
-  return pageId && knowledgeBaseId && (source === 'local' || source === 'server')
-    ? { pageId, knowledgeBaseId, source } : null;
+  return pageId && knowledgeBaseId && (!source || source === 'server')
+    ? { pageId, knowledgeBaseId, source: 'server' } : null;
 }
 
 export function currentDocumentLinkTarget(knowledgeBaseId: string, source: DocumentLinkTarget['source']) {

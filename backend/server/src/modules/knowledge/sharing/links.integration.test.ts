@@ -1,5 +1,3 @@
-import { createKnowledgeOrganizationService } from '../organization/membership-service';
-import type { KnowledgeOrganizationService } from '../organization/membership-service';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
@@ -13,6 +11,7 @@ import { createAuthTestServer, responseCookie, testPassword } from '../../../pla
 import type { FobIdentity } from '../../../platform/identity/identity';
 import { createKnowledgeCatalogService } from '../organization/service';
 import type { KnowledgeCatalogService } from '../organization/service';
+import { setTestMembership } from '../permissions/permissions-test-fixture';
 import { teamspacePermissionInvalidator } from '../permissions/fence';
 import { replaceAuthorizedPageAcl, withAuthorizedPageTreeMutation } from '../permissions/mutations';
 import { createPermissionRebuildConsumer } from '../permissions/rebuild';
@@ -31,12 +30,12 @@ type CreateReply = { token: string; share: { id: string; pageId: string; level: 
 /** Real HTTP identities/organization, real queue worker, ordinary-role resource transactions. */
 async function createSharingFixture() {
   let pool!: Pool;
-  let organization!: KnowledgeOrganizationService & KnowledgeCatalogService;
+  let organization!: KnowledgeCatalogService;
   const errors: Error[] = [];
   const server = await createAuthTestServer({ mount(app, { auth, database }) {
     pool = new Pool({ ...database.pool.options, max: 8 });
     pool.on('error', (error) => errors.push(error));
-    organization = { ...createKnowledgeOrganizationService(pool), ...createKnowledgeCatalogService(pool, { permissions: teamspacePermissionInvalidator }) };
+    organization = createKnowledgeCatalogService(pool, { permissions: teamspacePermissionInvalidator });
     const sharing = createShareLinkService({ auth, pool });
     app.onError(sharingErrorResponse);
     app.use('/test/share*', async (context, next) => { context.header('Cache-Control', 'no-store'); context.header('Referrer-Policy', 'no-referrer'); await next(); });
@@ -63,8 +62,7 @@ async function createSharingFixture() {
   const owner = await actor('owner'), reader = await actor('reader'), foreign = await actor('foreign');
   const alpha = await organization.createKnowledgeBase(owner.identity, { name: 'Alpha' });
   const beta = await organization.createKnowledgeBase(foreign.identity, { name: 'Beta' });
-  const invitation = await organization.createInvitation(owner.identity, { knowledgeBaseId: alpha.id, email: reader.identity.email, role: 'member' });
-  await organization.acceptInvitation(reader.identity, { knowledgeBaseId: alpha.id, invitationId: invitation.invitation.id, token: invitation.token });
+  await setTestMembership(pool, alpha.id, reader.identity.userId, 'member');
 
   async function jobs() {
     return (await admin.query<{ id: string }>(

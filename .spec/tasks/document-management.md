@@ -1,6 +1,6 @@
 # 文档菜单与原生文本导入
 
-当前设计：[文档导入与移动](../../docs/document-management.md)、[文档协作](../../docs/document-collaboration.md)与[图标系统](../../docs/ui/icon-system.md)。
+当前设计：[文档导入与移动](../../docs/document-management.md)、[当前文档阅读](../../docs/document-reading.md)与[图标系统](../../docs/ui/icon-system.md)。
 
 ## 实现
 

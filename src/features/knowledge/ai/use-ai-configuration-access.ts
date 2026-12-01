@@ -8,5 +8,5 @@ export function useAIConfigurationAccess() {
   const { session } = useIdentity();
   const { status, selectedKnowledgeBase, selectedKnowledgeBaseRole } = useKnowledgeBaseResources();
   return session.status === 'authenticated' && status === 'ready'
-    && selectedKnowledgeBase?.source === 'server' && canConfigureAssistant(selectedKnowledgeBaseRole);
+    && Boolean(selectedKnowledgeBase) && canConfigureAssistant(selectedKnowledgeBaseRole);
 }

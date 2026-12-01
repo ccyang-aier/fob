@@ -239,6 +239,5 @@ export const KNOWLEDGE_BLOCKS: readonly BlockDefinition[] = Object.freeze([
       toDOM: () => ['section', { 'data-ai-block': '' }, 0],
     },
     markdown: { fromMd: { directive: 'ai', kind: 'container' } }, index: { mode: 'text' },
-    slash: { title: 'AI 块', keywords: ['ai', '智能'], group: 'ai' },
   }),
 ]);

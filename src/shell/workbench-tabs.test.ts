@@ -1,34 +1,13 @@
 import { expect, test } from 'bun:test';
 import { splitWorkbenchTab, knowledgeScopedSearch, addWorkbenchTab, closeWorkbenchTab, createWorkbenchTabs, openWorkbenchTab, pinWorkbenchTab, reloadWorkbenchTab, reorderWorkbenchTabs, restoreWorkbenchTabs, tabTarget } from './workbench-tabs';
 
-test('members entry and closing a library tab always retain one live knowledge navigation owner', () => {
-  let state = createWorkbenchTabs('scope', tabTarget('members'));
-  expect(state.active).toBe('members');
-  expect(state.tabs.some(tab => tab.view === 'knowledge')).toBe(true);
-  const knowledge = state.tabs.find(tab => tab.view === 'knowledge')!;
-  state = closeWorkbenchTab(state, knowledge.key);
-  expect(state.active).toBe('members');
-  expect(state.tabs.filter(tab => tab.view === 'knowledge').length).toBe(1);
-  expect(state.tabs.find(tab => tab.view === 'knowledge')?.instance).not.toBe(knowledge.instance);
-});
-
 test('knowledge routes retain resource links while settings remain an overlay', () => {
   const target = tabTarget('knowledge', '?view=settings&returnView=knowledge&section=general&kb=library&page=document');
   expect(target.search).toBe('?kb=library&page=document');
-  let state = createWorkbenchTabs('user:local:a', target);
-  state = openWorkbenchTab(state, tabTarget('members'));
-  const instance = state.tabs[1].instance;
-  state = openWorkbenchTab(state, target);
-  state = openWorkbenchTab(state, tabTarget('members'));
-  expect(state.tabs.map(tab => tab.key)).toEqual(['knowledge', 'members']);
-  expect(state.tabs[1].instance).toBe(instance);
 });
 
 test('closing the last tab opens a fresh knowledge instance', () => {
   let state = createWorkbenchTabs('scope', tabTarget('knowledge'));
-  state = openWorkbenchTab(state, tabTarget('members'));
-  state = closeWorkbenchTab(state, 'members');
-  expect(state.active).toBe('knowledge');
   const original = state.tabs[0].instance;
   state = closeWorkbenchTab(state, 'knowledge');
   expect(state.tabs).toHaveLength(1);
@@ -50,13 +29,13 @@ test('duplicate knowledge tabs keep separate instances and explicit targets', ()
 
 test('pinning and ordering preserve editor identity and reload only changes its revision', () => {
   let state = createWorkbenchTabs('scope', tabTarget('knowledge'));
-  state = openWorkbenchTab(state, tabTarget('members'));
-  state = pinWorkbenchTab(state, 'members');
-  expect(state.tabs[0].key).toBe('members');
+  state = addWorkbenchTab(state, tabTarget('knowledge'));
+  state = pinWorkbenchTab(state, 'tab:1');
+  expect(state.tabs[0].key).toBe('tab:1');
   const instance = state.tabs[0].instance;
   state = reorderWorkbenchTabs(state, [0, instance]);
-  expect(state.tabs[0].key).toBe('members');
-  state = reloadWorkbenchTab(state, 'members');
+  expect(state.tabs[0].key).toBe('tab:1');
+  state = reloadWorkbenchTab(state, 'tab:1');
   expect(state.tabs[0].instance).toBe(instance);
   expect(state.tabs[0].revision).toBe(1);
 });
@@ -101,19 +80,18 @@ test('folder tab titles and route restore within their knowledge base without in
   expect(restoreWorkbenchTabs('other', state)).toBeNull();
 });
 
-test('tab restoration and members navigation retain the top-selected knowledge workspace', () => {
-  const selected = '?knowledgeBase=base-a&source=local&document=doc-a';
+test('tab restoration retains the top-selected knowledge workspace', () => {
+  const selected = '?knowledgeBase=base-a&source=server&document=doc-a';
   expect(new URLSearchParams(knowledgeScopedSearch('', selected)).get('knowledgeBase')).toBe('base-a');
-  expect(new URLSearchParams(knowledgeScopedSearch('?view=members', selected)).get('source')).toBe('local');
   const params = new URLSearchParams(knowledgeScopedSearch('?knowledgeBase=wrong&source=server&tab=tab%3A2', selected));
   expect(params.get('knowledgeBase')).toBe('base-a');
-  expect(params.get('source')).toBe('local');
+  expect(params.get('source')).toBe('server');
   expect(params.get('tab')).toBe('tab:2');
 });
 
 test('split tabs share one workbench group, survive restore, and close to the surviving document', () => {
-  let state = createWorkbenchTabs('scope', tabTarget('knowledge', '?document=one&knowledgeBase=base&source=local'));
-  state = splitWorkbenchTab(state, state.active, { title: 'One', target: { knowledgeBaseId: 'base', pageId: 'one', source: 'local' } });
+  let state = createWorkbenchTabs('scope', tabTarget('knowledge', '?document=one&knowledgeBase=base&source=server'));
+  state = splitWorkbenchTab(state, state.active, { title: 'One', target: { knowledgeBaseId: 'base', pageId: 'one', source: 'server' } });
   expect(state.tabs).toHaveLength(2);
   expect(state.split).toEqual({ left: 'knowledge', right: 'tab:1', ratio: 50 });
   expect(state.tabs[1].document?.title).toBe('One');

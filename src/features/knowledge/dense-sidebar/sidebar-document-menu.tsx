@@ -17,10 +17,12 @@ import styles from "./sidebar-interactions.module.css";
 export function SidebarDocumentMenu({
   documentId,
   starred,
+  canEdit,
   onAction,
 }: {
   documentId: string;
   starred: boolean;
+  canEdit: boolean;
   onAction: (documentId: string, action: DocumentAction) => void;
 }) {
   const { t } = useI18n();
@@ -37,7 +39,7 @@ export function SidebarDocumentMenu({
           <DotsThree aria-hidden="true" size={14} />
         </IconButton>
       </DropdownMenuTrigger>
-      <DocumentActionMenuContent documentId={documentId} starred={starred} onAction={onAction} />
+      <DocumentActionMenuContent documentId={documentId} starred={starred} canEdit={canEdit} onAction={onAction} />
     </DropdownMenu>
   );
 }

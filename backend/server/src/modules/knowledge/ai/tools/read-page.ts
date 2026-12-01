@@ -1,5 +1,4 @@
 import { and, eq } from 'drizzle-orm';
-import * as Y from 'yjs';
 import type { AgentReadPageToolInput, AgentReadPageToolResult } from '@fob/shared/knowledge/contracts';
 import { agentReadPageToolResultSchema } from '@fob/shared/knowledge/contracts';
 import { createMarkdownPipeline } from '@fob/shared/knowledge/markdown';
@@ -7,19 +6,11 @@ import { KnowledgeMarkdownError } from '@fob/shared/knowledge/markdown';
 import { docState, page } from '../../../../platform/database/resources/schema';
 import { withKnowledgeBase } from '../../../../platform/database/resources/transaction';
 import { authorizePageAccess } from '../../permissions';
-import { PAGE_BODY_FRAGMENT } from '../../search/backlinks';
-import { decodePageBody } from '../../search/indexer';
+import { yStateToProseMirrorDoc } from '../../import-export/y-encoding';
 import { KnowledgeAgentToolError } from './errors';
 import type { KnowledgeAgentToolContext } from './types';
 
 const pipeline = createMarkdownPipeline();
-
-/** doc_state（B02 唯一权威）→ PM 模型；null = 正文碎片为空。 */
-function decodeStoredBody(state: Uint8Array) {
-  const document = new Y.Doc();
-  Y.applyUpdate(document, new Uint8Array(state));
-  return decodePageBody(document.getXmlFragment(PAGE_BODY_FRAGMENT));
-}
 
 /**
  * `read_page(pageId, range?)`（§9.2）：P03 view 级授权后在同一租户快照内读
@@ -45,7 +36,7 @@ export async function executeAgentReadPage(input: AgentReadPageToolInput, contex
 
   let body;
   try {
-    body = decodeStoredBody(snapshot.state);
+    body = yStateToProseMirrorDoc(snapshot.state, pipeline.schema);
   } catch {
     throw new KnowledgeAgentToolError('TARGET_NOT_READABLE', 'read_page');
   }

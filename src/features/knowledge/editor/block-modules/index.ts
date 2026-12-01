@@ -22,7 +22,6 @@ import { RichContentModules } from './rich-content';
 import { BlockReferenceModule } from './block-reference';
 import { PageLinkModule } from './page-link';
 import { DatabaseViewModule } from './database-view';
-import { AiBlockModule } from './ai-block';
 
 /** One explicit manifest; each module owns its browser insert command and optional NodeView. */
 export const EDITOR_BLOCK_MODULES: readonly EditorBlockModule[] = [
@@ -48,7 +47,6 @@ export const EDITOR_BLOCK_MODULES: readonly EditorBlockModule[] = [
   BlockReferenceModule,
   PageLinkModule,
   DatabaseViewModule,
-  AiBlockModule,
 ];
 
 export const editorBlockModuleByName = new Map(

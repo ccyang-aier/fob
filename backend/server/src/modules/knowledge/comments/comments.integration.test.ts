@@ -58,8 +58,7 @@ describe('comment thread persistence and permissions', () => {
     const signed = await fixture.server.request('/sign-in/email', { email, password: testPassword });
     expect(signed.status).toBe(200);
     const identity = await (await fetch(`${fixture.server.origin}/test/identity`, { headers: { cookie: responseCookie(signed) } })).json() as FobIdentity;
-    const invitation = await fixture.organization.createInvitation(fixture.owner.identity, { knowledgeBaseId: fixture.alpha.id, email, role: 'member' });
-    await fixture.organization.acceptInvitation(identity, { knowledgeBaseId: fixture.alpha.id, invitationId: invitation.invitation.id, token: invitation.token });
+    await fixture.setMembership(fixture.alpha.id, identity.userId, 'member');
     return identity;
   }
 
@@ -157,11 +156,11 @@ describe('comment thread persistence and permissions', () => {
     await expectCode(() => withKnowledgeBase(fixture.pool, scope.knowledgeBaseId, (db) => deleteCommentThreadAsAdmin(db, {
       knowledgeBaseId: scope.knowledgeBaseId, threadId: created.thread.id, userId: reader,
     })), 'COMMENT_ACCESS_DENIED');
-    await fixture.organization.changeMemberRole(fixture.owner.identity, { knowledgeBaseId: scope.knowledgeBaseId, userId: reader, role: 'admin' });
+    await fixture.setMembership(scope.knowledgeBaseId, reader, 'admin');
     await expectCode(() => withKnowledgeBase(fixture.pool, scope.knowledgeBaseId, db => deleteCommentThreadAsAdmin(db, {
       knowledgeBaseId: scope.knowledgeBaseId, threadId: created.thread.id, userId: reader,
     })), 'COMMENT_ACCESS_DENIED');
-    await fixture.organization.changeMemberRole(fixture.owner.identity, { knowledgeBaseId: scope.knowledgeBaseId, userId: reader, role: 'member' });
+    await fixture.setMembership(scope.knowledgeBaseId, reader, 'member');
     await withKnowledgeBase(fixture.pool, scope.knowledgeBaseId, (db) => deleteCommentThreadAsAdmin(db, {
       knowledgeBaseId: scope.knowledgeBaseId, threadId: created.thread.id, userId: owner,
     }));

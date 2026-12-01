@@ -20,7 +20,7 @@ export function AccountProfileActivity() {
   const profile = usePersonalProfileSummary();
   const heading = useId();
   const [wall,setWall] = useState<{ medal?: ProfileMedalId } | null>(null);
-  if (!profile.base || profile.loading || profile.error) return <div className={styles.activity}><AccountProfileStatistics />{!profile.base ? <p className={styles.emptyMedals}>{t('chooseBase')}</p> : profile.loading ? <div className={styles.loadState} role="status">{t('loading')}</div> : <div className={styles.loadState}><AppAlert tone="error" title={t('loadFailed')} />{profile.base.source === 'server' ? <Button variant="outline" size="sm" onClick={() => void profile.retry()}>{t('retry')}</Button> : null}</div>}</div>;
+  if (!profile.base || profile.loading || profile.error) return <div className={styles.activity}><AccountProfileStatistics />{!profile.base ? <p className={styles.emptyMedals}>{t('chooseBase')}</p> : profile.loading ? <div className={styles.loadState} role="status">{t('loading')}</div> : <div className={styles.loadState}><AppAlert tone="error" title={t('loadFailed')} /><Button variant="outline" size="sm" onClick={() => void profile.retry()}>{t('retry')}</Button></div>}</div>;
   if (!profile.data) return null;
   const data = profile.data;
   return <div className={styles.activity}>

@@ -1,16 +1,17 @@
 import { readFobAuthConfig } from '../identity/config';
 import { z } from 'zod';
 
-export const runtimeRoles = ['api', 'collab', 'worker', 'mcp'] as const;
+export const runtimeRoles = ['api', 'worker', 'mcp'] as const;
 export type RuntimeRole = typeof runtimeRoles[number];
 
 /**
  * One role, `all`, or a comma-separated subset — a single dev process hosts
- * `api,collab,mcp` while production scales each role independently. `all`
+ * `api,mcp` while production scales each role independently. `all`
  * cannot be combined, duplicates collapse, unknown names are rejected.
  */
 const roleSchema = z.string().optional().transform((value, context) => {
-  const tokens = (value ?? 'all').split(',').map((token) => token.trim()).filter(Boolean);
+  // Older local env files include the retired document server alongside API/MCP.
+  const tokens = (value ?? 'all').split(',').map((token) => token.trim()).filter(token => token && token !== 'collab');
   if (tokens.length === 0 || (tokens.includes('all') && tokens.length > 1)) {
     context.addIssue({ code: 'custom', message: 'ROLE must be one role, a comma-separated role list, or "all"' });
     return z.NEVER;
@@ -63,7 +64,7 @@ const baseEnvironmentSchema = z.object({
   const require = (fields: (keyof typeof environment)[]) => {
     for (const field of fields) if (!environment[field]) context.addIssue({ code: 'custom', path: [field], message: 'Required for the selected role' });
   };
-  if (active.includes('collab') || active.includes('worker')) require(['REDIS_URL']);
+  if (active.includes('worker')) require(['REDIS_URL']);
   if (environment.S3_ENDPOINT || active.some((role) => role === 'api' || role === 'worker')) require(['S3_ENDPOINT', 'S3_REGION', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']);
   if (active.includes('worker')) require(['MEDIA_WORKER_URL', 'MEDIA_WORKER_TOKEN']);
 

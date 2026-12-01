@@ -3,15 +3,15 @@ import { Window } from 'happy-dom';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { closeSettings } from '@/lib/settings-navigation';
+import { pushWorkbenchLocation } from '@/lib/navigation-history';
 import { useWorkbenchView } from './workbench-view';
 
 let browser: Window;
 let root: Root;
 let current: ReturnType<typeof useWorkbenchView>;
-let scope = 'principal:local:project-a';
-let allowMembers = true;
+let scope = 'principal:server:project-a';
 function Capture() {
-  const value = useWorkbenchView(scope, allowMembers);
+  const value = useWorkbenchView(scope);
   useEffect(() => { current = value; }, [value]);
   return null;
 }
@@ -31,17 +31,14 @@ afterAll(async () => { await act(async () => root.unmount()); await browser.happ
 test('knowledge is the entry, settings stay over the current page, and project history remains scoped', async () => {
   await act(async () => root.render(<Capture />));
   expect(current[0]).toBe('knowledge');
-  await act(async () => current[1]('members'));
-  expect(current[0]).toBe('members');
+  await act(async () => pushWorkbenchLocation(new URL('/?document=one', browser.location.href)));
   const length = browser.history.length;
-  await act(async () => current[1]('members'));
-  expect(browser.history.length).toBe(length);
   await act(async () => current[1]('settings'));
-  expect(current[0]).toBe('members');
+  expect(current[0]).toBe('knowledge');
   expect(current[2]).toBe(true);
   await act(async () => closeSettings());
   expect(current[2]).toBe(false);
-  expect(current[0]).toBe('members');
+  expect(browser.location.search).toBe('?document=one');
   expect(browser.history.length).toBe(length);
   await act(async () => {
     await new Promise<void>(resolve => {
@@ -70,10 +67,9 @@ test('old profile URLs fall back to knowledge without changing their document or
   expect(params.get('document')).toBe('doc');
 });
 
-test('personal knowledge-base member URLs return to knowledge without losing document scope', async () => {
-  allowMembers = false;
+test('retired member URLs return to knowledge without losing document scope', async () => {
   await act(async () => {
-    browser.history.replaceState(null, '', '/?knowledgeBase=personal&source=local&document=doc&view=members&tab=members');
+    browser.history.replaceState(null, '', '/?knowledgeBase=personal&source=server&document=doc&view=members&tab=members');
     browser.dispatchEvent(new browser.Event('popstate'));
     root.render(<Capture />);
   });

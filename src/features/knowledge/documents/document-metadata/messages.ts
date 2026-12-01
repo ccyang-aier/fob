@@ -2,7 +2,6 @@ import { defineMessages } from '@/lib/i18n';
 
 export const documentMetadataMessages = defineMessages({
   knowledgeBase: ['知识库', 'Knowledge base'],
-  localDocument: ['本机文档', 'Local document'],
   localUpload: ['本地上传', 'Local upload'],
   figma: ['Figma', 'Figma'],
   feishu: ['飞书', 'Feishu'],

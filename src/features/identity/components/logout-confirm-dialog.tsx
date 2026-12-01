@@ -76,7 +76,7 @@ export function LogoutConfirmDialog({ open, onClose }: { open: boolean; onClose:
           {uiText('退出当前账户？')}
         </h2>
         <p id={descriptionId} className={styles.description}>
-          {uiText('退出后需重新登录才能访问账户资源，本机文档仍会保留。')}
+          {uiText('退出后需重新登录才能访问在线知识库。')}
         </p>
         {error ? (
           <AppAlert tone="error" title={authErrorCopyFor(error.cause, locale).description} />

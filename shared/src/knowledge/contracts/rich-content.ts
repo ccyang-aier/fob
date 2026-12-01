@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { richContentUrl } from '../rich-content';
 
 export const linkPreviewInputSchema = z.object({
-  source: z.enum(['local', 'server']),
   url: z.string().max(4096).refine(value => richContentUrl(value) !== null),
 });
 export const linkPreviewSchema = z.object({

@@ -1,6 +1,3 @@
-import { createKnowledgeOrganizationRoutes } from './membership-http';
-import { createKnowledgeOrganizationService } from './membership-service';
-import type { KnowledgeOrganizationService } from './membership-service';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import type { PoolClient } from 'pg';
@@ -17,12 +14,13 @@ import { createKnowledgeCatalogRoutes } from './http';
 import { createKnowledgeCatalogService } from './service';
 import type { KnowledgeCatalogService } from './service';
 import { readTeamspacePermissionRoot } from './teamspaces';
+import { setTestMembership } from '../permissions/permissions-test-fixture';
 import { teamspacePermissionInvalidator } from '../permissions/fence';
 import { initializeKnowledgeJobs } from '../workers/initialize';
 
 interface Actor { email: string; cookie: string; identity: FobIdentity }
 let server: AuthTestServer;
-let service: KnowledgeOrganizationService & KnowledgeCatalogService;
+let service: KnowledgeCatalogService;
 let owner: Actor, admin: Actor, regular: Actor, guest: Actor, outsider: Actor;
 let personalId: string, knowledgeBaseId: string, otherId: string;
 const base = '/api/knowledge-bases';
@@ -79,8 +77,7 @@ async function waitForTeamspaceLock(client: PoolClient) {
 
 beforeAll(async () => {
   server = await createAuthTestServer({ mount(app, { auth, database }) {
-    service = { ...createKnowledgeOrganizationService(database.pool), ...createKnowledgeCatalogService(database.pool, { permissions: teamspacePermissionInvalidator }) };
-    app.route('/', createKnowledgeOrganizationRoutes(auth, service));
+    service = createKnowledgeCatalogService(database.pool, { permissions: teamspacePermissionInvalidator });
     app.route('/', createKnowledgeCatalogRoutes(auth, service));
   } });
   await initializeKnowledgeJobs(server.database.admin, server.database.pool);
@@ -89,8 +86,7 @@ beforeAll(async () => {
   knowledgeBaseId = (await result<{ id: string }>(request('', owner, 'POST', { name: 'Team' }), 201)).id;
   otherId = (await result<{ id: string }>(request('', outsider, 'POST', { name: 'Other resource' }), 201)).id;
   for (const [actor, role] of [[admin, 'admin'], [regular, 'member'], [guest, 'guest']] as const) {
-    const invite = await result<{ invitation: { id: string }; token: string }>(request(`/${knowledgeBaseId}/invitations`, owner, 'POST', { email: actor.email, role }), 201);
-    await result(request(`/${knowledgeBaseId}/invitations/${invite.invitation.id}/accept`, actor, 'POST', { token: invite.token }));
+    await setTestMembership(server.database.pool, knowledgeBaseId, actor.identity.userId, role);
   }
 }, 30_000);
 
@@ -107,7 +103,7 @@ describe('Teamspace metadata and root defaults over real HTTP/PostgreSQL', () =>
     expect((await result<Teamspace>(request(path(nested)))).parentId).toBe(child.id);
     const saved = await server.database.admin.query('SELECT p.teamspace_id, d.state FROM resources.page p JOIN resources.doc_state d ON d.knowledge_base_id=p.knowledge_base_id AND d.page_id=p.id WHERE p.knowledge_base_id=$1 AND p.id=$2', [knowledgeBaseId, pageId]);
     expect(saved.rows[0].teamspace_id).toBe(child.id); expect(Buffer.from(saved.rows[0].state)).toEqual(Buffer.from([0, 0]));
-    expect((await result<Teamspace>(request(`${path(child)}/move`, admin, 'POST', { parentId: null }))).parentId).toBeNull();
+    expect((await result<Teamspace>(request(`${path(child)}/move`, owner, 'POST', { parentId: null }))).parentId).toBeNull();
     expect((await result<Teamspace>(request(path(child)))).parentId).toBeNull();
   });
 
@@ -187,10 +183,10 @@ describe('Teamspace metadata and root defaults over real HTTP/PostgreSQL', () =>
     }
   });
 
-  test('private metadata is hidden from ordinary members and guests; administrators retain metadata access', async () => {
+  test('private metadata stays hidden from every account without a folder grant', async () => {
     const record = await create('Metadata only', null);
     expect((await request(path(record), regular)).status).toBe(404);
-    expect((await result<Teamspace>(request(path(record), admin))).defaultAccess).toBeNull();
+    expect((await request(path(record), admin)).status).toBe(404);
     const listed = await result<{ items: Teamspace[] }>(request(`/${knowledgeBaseId}/teamspaces`, regular));
     expect(listed.items.some((row) => row.id === record.id)).toBe(false);
     for (const actor of [owner, admin, regular]) expect((await request(`/${knowledgeBaseId}/teamspaces`, actor)).status).toBe(200);
@@ -270,7 +266,7 @@ describe('Teamspace metadata and root defaults over real HTTP/PostgreSQL', () =>
 
 describe('Teamspace deletion and transactional permission invalidation', () => {
   for (const recycled of [false, true]) test(`${recycled ? 'recycled' : 'live'} pages prevent deletion; root changes fence ACLs without erasing data`, async () => {
-    const record = await create(recycled ? 'Recycle bin protected' : 'Pages protected', 'view');
+    const record = await create(recycled ? 'Recycle bin protected' : 'Pages protected', 'view', admin);
     const pageId = await insertPage(record, recycled);
     const before = await server.database.admin.query('SELECT name, default_access, updated_at FROM resources.teamspace WHERE knowledge_base_id = $1 AND id = $2', [knowledgeBaseId, record.id]);
     expect((await result<{ code: string }>(request(path(record), owner, 'DELETE', {}), 409)).code).toBe('TEAMSPACE_NOT_EMPTY');
@@ -313,8 +309,8 @@ describe('Teamspace deletion and transactional permission invalidation', () => {
   });
 
   test.each(['defaults', 'move'] as const)('a session expiring while waiting for the Teamspace lock cannot mutate %s', async operation => {
-    const record = await create('Session deadline', 'view');
-    const destination = await create('Session deadline destination', 'edit');
+    const record = await create('Session deadline', 'view', admin);
+    const destination = await create('Session deadline destination', 'edit', admin);
     const previous = await server.database.admin.query<{ expires_at: Date }>('SELECT expires_at FROM auth.session WHERE id = $1', [admin.identity.sessionId]);
     const client = await server.database.admin.connect();
     let outcome: Promise<unknown> | undefined;
@@ -354,7 +350,7 @@ describe('Teamspace deletion and transactional permission invalidation', () => {
 
   test('membership removal and stale or forged sessions immediately reject Teamspace operations', async () => {
     const record = await create('Revoked authority');
-    await result(request(`/${knowledgeBaseId}/members/${regular.identity.userId}`, owner, 'DELETE', {}));
+    await setTestMembership(server.database.pool, knowledgeBaseId, regular.identity.userId, null);
     expect((await request(path(record), regular)).status).toBe(404);
     await expect(service.getTeamspace({ ...owner.identity, userId: outsider.identity.userId }, scope(record))).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
     await server.database.admin.query('DELETE FROM auth.session WHERE id = $1', [admin.identity.sessionId]);

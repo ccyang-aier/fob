@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { acceptKnowledgeBaseInvitationInputSchema, createKnowledgeBaseInputSchema, createKnowledgeBaseInvitationInputSchema, changeMemberRoleInputSchema, listOrganizationInputSchema } from './organization';
+import { createKnowledgeBaseInputSchema, listTeamspacesInputSchema } from './organization';
 import { createTeamspaceInputSchema, teamspaceScopeSchema, updateTeamspaceInputSchema } from './organization';
 import { listKnowledgeBasesInputSchema } from './organization';
 
 
-test('organization mutations reject injected actor identity and owner invitations', () => {
+test('organization inputs reject injected identity and validate pagination', () => {
   const knowledgeBaseId = randomUUID();
   assert.equal(createKnowledgeBaseInputSchema.safeParse({ name: 'Personal', userId: randomUUID() }).success, false);
-  assert.equal(createKnowledgeBaseInvitationInputSchema.safeParse({ knowledgeBaseId, email: 'a@example.test', role: 'owner' }).success, false);
-  assert.equal(createKnowledgeBaseInvitationInputSchema.parse({ knowledgeBaseId, email: 'A@EXAMPLE.TEST', role: 'member' }).email, 'a@example.test');
-  assert.equal(changeMemberRoleInputSchema.safeParse({ knowledgeBaseId, userId: randomUUID(), role: 'admin', actorUserId: randomUUID() }).success, false);
-  assert.equal(acceptKnowledgeBaseInvitationInputSchema.safeParse({ knowledgeBaseId, invitationId: randomUUID(), token: 'short' }).success, false);
-  assert.equal(listOrganizationInputSchema.parse({ knowledgeBaseId }).limit, 50);
-  assert.equal(listOrganizationInputSchema.safeParse({ knowledgeBaseId, limit: 101 }).success, false);
+  assert.equal(listTeamspacesInputSchema.parse({ knowledgeBaseId }).limit, 50);
+  assert.equal(listTeamspacesInputSchema.safeParse({ knowledgeBaseId, limit: 101 }).success, false);
 });
 
 test('teamspace inputs preserve null defaults, explicit patches and server-owned identity', () => {

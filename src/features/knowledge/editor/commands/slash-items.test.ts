@@ -12,7 +12,6 @@ import { Window } from 'happy-dom';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { setLocale } from '@/lib/i18n';
-import { GenerateStar, ShapesOutline } from '@/components/icons';
 import {
   createKnowledgeExtensions,
   createKnowledgeRegistry,
@@ -73,17 +72,14 @@ describe('slash menu items', () => {
   test('the menu is generated from the registry slash metadata', () => {
     const items = buildSlashItems();
     const expected = KNOWLEDGE_BLOCKS.filter((definition) => definition.slash);
-    expect(new Set(items.map((item) => item.name === 'bilibili' ? 'embed' : item.name === 'aiVisualization' ? 'aiBlock' : item.name.replace(/^heading[134]$/, 'heading')))).toEqual(
+    expect(new Set(items.map((item) => item.name === 'bilibili' ? 'embed' : item.name.replace(/^heading[134]$/, 'heading')))).toEqual(
       new Set(expected.map((definition) => definition.name)),
     );
-    expect(items.slice(0, 2).map((item) => item.name)).toEqual(['aiBlock', 'aiVisualization']);
-    expect(items[0].icon).toBe(GenerateStar);
-    expect(items[1].icon).toBe(ShapesOutline);
     expect(items.filter(item => item.name.startsWith('heading')).map((item) => item.marker)).toEqual(['H1', 'H2', 'H3', 'H4']);
     expect(
       items.filter((item) => item.name.startsWith('heading')).map((item) => item.group),
     ).toEqual(['text', 'text', 'text', 'text']);
-    // No structural child (listItem, tableRow, column…) ever shows in the menu.
+    // Legacy AI blocks and structural children remain readable but are not insertion choices.
     for (const hidden of [
       'listItem',
       'taskItem',
@@ -91,6 +87,8 @@ describe('slash menu items', () => {
       'tableCell',
       'tableHeader',
       'column',
+      'aiBlock',
+      'aiVisualization',
     ]) {
       expect(items.some((item) => item.name === hidden)).toBe(false);
     }
@@ -103,7 +101,7 @@ describe('slash menu items', () => {
       const editor = mountEditor(); // one empty paragraph, caret at its end
       expect(item.run(editor)).toBe(true);
       const names = nodeNames(editor);
-      expect(names).toContain(item.name.startsWith('heading') ? 'heading' : item.name === 'bilibili' ? 'embed' : item.name === 'aiVisualization' ? 'aiBlock' : item.name);
+      expect(names).toContain(item.name.startsWith('heading') ? 'heading' : item.name === 'bilibili' ? 'embed' : item.name);
       editor.state.doc.check(); // every insertion leaves a valid document
       editor.destroy();
     }

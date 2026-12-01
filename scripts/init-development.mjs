@@ -22,7 +22,7 @@ const values = {
   S3_ENDPOINT: 'http://127.0.0.1:59010', S3_REGION: 'us-east-1', S3_BUCKET: 'fob-knowledge',
   S3_ACCESS_KEY_ID: `fob${randomBytes(10).toString('hex')}`, S3_SECRET_ACCESS_KEY: secret(),
   FOB_WEB_PORT: '3001', FOB_SERVICE_HOST: '127.0.0.1', FOB_SERVICE_PORT: '8721', FOB_DEV_WORKER: '1',
-  NEXT_PUBLIC_FOB_API_URL: 'http://127.0.0.1:8721', ROLE: 'api,collab,mcp',
+  NEXT_PUBLIC_FOB_API_URL: 'http://127.0.0.1:8721', ROLE: 'api,mcp',
   BETTER_AUTH_URL: 'http://127.0.0.1:8721', BETTER_AUTH_SECRET: secret(),
   FOB_AUTH_TRUSTED_ORIGINS: 'http://127.0.0.1:3001,http://localhost:3001,http://127.0.0.1:8721,http://localhost:8721',
   FOB_AUTH_COOKIE_MODE: 'same-site',

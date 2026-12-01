@@ -52,8 +52,6 @@ export const aiSettingsMessages = defineMessages({
   loading: ['正在读取 AI 配置…', 'Loading AI settings…'],
   noKnowledgeBase: ['请先选择一个知识库', 'Select a knowledge base first'],
   noKnowledgeBaseHint: ['AI 配置随当前知识库切换。', 'AI settings follow the selected knowledge base.'],
-  localOnly: ['本机知识库暂不支持 AI 接入', 'AI connections are not available for local knowledge bases yet'],
-  localHint: ['切换到团队知识库后，可配置模型并使用知识库助手。', 'Switch to a team knowledge base to configure a model and use the knowledge assistant.'],
   signIn: ['登录后配置 AI', 'Sign in to configure AI'],
   signInHint: ['登录后由知识库管理员配置模型服务。', 'Sign in as a knowledge base administrator to configure model services.'],
   signInAction: ['登录', 'Sign in'],

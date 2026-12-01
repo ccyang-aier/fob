@@ -1,25 +1,19 @@
 import type { Pool } from 'pg';
-import type { Hocuspocus } from '@hocuspocus/server';
 import { assistantAskSchema } from '@fob/shared/knowledge/contracts';
 import type { AssistantStreamEvent, AssistantTurn } from '@fob/shared/knowledge/contracts';
 import type { KnowledgeRequestContext } from '../../access';
 import { KnowledgeAccessError, requireKnowledgeScopes } from '../../access';
 import type { ModelGateway } from '../gateway';
 import { ModelGatewayError } from '../gateway';
-import { insertSuggestedMarkdown } from '../tools/write';
-import { KnowledgeAgentToolError } from '../tools/errors';
 import { AssistantError, createAssistantConversations } from './conversations';
 import { assembleAssistantContext, assembleAssistantHistory } from './context';
 import type { AssistantPreferences } from './preferences';
-import { eq, sql } from 'drizzle-orm';
-import { knowledgeBase } from '../../../../platform/database/resources/schema';
-import { withKnowledgeBase } from '../../../../platform/database/resources/transaction';
 import { createGatewayAgentModel, createKnowledgeAgentTools, knowledgeAgentSystem, runKnowledgeAgent } from '../agent';
 import type { KnowledgeAgentSearchModels } from '../tools/types';
 import { requireAssistantConfiguration } from './configuration-access';
 
 const codeOf = (error: unknown) => error instanceof ModelGatewayError || error instanceof AssistantError ? error.code : 'provider_unavailable';
-export function createAssistantService(deps: { pool: Pool; gateway: ModelGateway; preferences: AssistantPreferences; hocuspocus?: Hocuspocus; search?: KnowledgeAgentSearchModels }) {
+export function createAssistantService(deps: { pool: Pool; gateway: ModelGateway; preferences: AssistantPreferences; search?: KnowledgeAgentSearchModels }) {
   const conversations = createAssistantConversations(deps.pool);
   const active = new Map<string, { userId: string; knowledgeBaseId: string; controller: AbortController }>();
   async function ask(actor: KnowledgeRequestContext, raw: unknown, options: { signal: AbortSignal; refresh: () => Promise<KnowledgeRequestContext>; emit: (event: AssistantStreamEvent) => Promise<void> }) {
@@ -128,37 +122,7 @@ export function createAssistantService(deps: { pool: Pool; gateway: ModelGateway
     }
     if (!options.signal.aborted) await options.emit({ type: 'finish', turn });
   }
-  async function apply(actor: KnowledgeRequestContext, conversationId: string, turnId: string, pageId: string) {
-    const conversation = await conversations.get(actor, conversationId), turn = conversation.turns.find(item => item.id === turnId);
-    if (!turn?.answer || turn.status !== 'done') throw new AssistantError('answer_unavailable', 409);
-    if (turn.appliedPageId) return { applied: turn.appliedPageId === pageId, pageId: turn.appliedPageId };
-    // One permission fence covers the shared-body write and its completion marker.
-    return withKnowledgeBase(deps.pool, actor.knowledgeBaseId, async db => {
-      await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fob:assistant:apply:${actor.knowledgeBaseId}:${actor.userId}:${turn.id}`},0))`);
-      // KEY SHARE blocks the ACL writer's FOR UPDATE while allowing the
-      // collaboration store's foreign-key checks on its separate connection.
-      const [base] = await db.select({ id: knowledgeBase.id }).from(knowledgeBase).where(eq(knowledgeBase.id, actor.knowledgeBaseId)).for('key share');
-      if (!base) throw new AssistantError('access_changed', 403);
-      const latest = (await conversations.get(actor, conversationId)).turns.find(item => item.id === turnId);
-      if (!latest?.answer || latest.status !== 'done') throw new AssistantError('answer_unavailable', 409);
-      if (latest.appliedPageId) return { applied: latest.appliedPageId === pageId, pageId: latest.appliedPageId };
-      const markdown = latest.answer.replace(/\[([^\]]+)\]\(fob-source:(\d+)\)/g, (_all, label: string, id: string) => {
-        const source = latest.sources.find(source => source.id === Number(id));
-        return source ? `[${label}](/?view=knowledge&knowledgeBase=${actor.knowledgeBaseId}&document=${source.pageId}&source=server&block=${source.blockId})` : label;
-      });
-      try {
-        await insertSuggestedMarkdown({ knowledgeBaseId: actor.knowledgeBaseId, pageId, markdown,
-          receipt: { userId: actor.userId, turnId: turn.id, retainedTurnIds: await conversations.pendingApplyTurnIds(actor) } },
-        { pool: deps.pool, authority: actor, agent: { taskId: turn.id }, hocuspocus: deps.hocuspocus });
-      } catch (error) {
-        if (error instanceof KnowledgeAgentToolError && error.code === 'TARGET_NOT_ACCESSIBLE') throw new AssistantError('access_changed', 403);
-        throw error;
-      }
-      await conversations.save(actor, conversationId, { ...latest, appliedPageId: pageId });
-      return { applied: true, pageId };
-    });
-  }
-  return { conversations, ask, apply, preferences: deps.preferences,
+  return { conversations, ask, preferences: deps.preferences,
     async checkConnection(actor: KnowledgeRequestContext, connectionId: string, modelId: string, signal: AbortSignal) {
       requireAssistantConfiguration(actor);
       const started = performance.now();

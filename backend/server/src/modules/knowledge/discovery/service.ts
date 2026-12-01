@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-
 import type { ResourceTransaction } from '../../../platform/database/resources/transaction';
 import type { KnowledgeRequestContext } from '../access';
 import { authUser } from '../../../platform/database/identity/schema';
-import { docState, documentVisit, member, page, personalAccessToken, shareLink, teamspace } from '../../../platform/database/resources/schema';
+import { docState, documentVisit, member, page, shareLink, teamspace } from '../../../platform/database/resources/schema';
 import { expandRequestPrincipals, lockPermissionKnowledgeBase } from '../permissions';
 import { effectivePageAccessCondition } from '../permissions/queries';
 import { searchBlocksByKeyword } from '../search/keyword';
@@ -11,7 +11,7 @@ import { canManageFolder, readFolderAccess, readVisibleFolderAccess } from '../o
 import { knowledgeSchema } from '@fob/shared/knowledge/schema';
 import { recordFolderSubscriptionChange } from '../subscriptions/service';
 import { appendKnowledgeOutbox } from '../workers/outbox';
-import { activeSessionMember } from '../access/session-access';
+import { canMaintainKnowledge, requireKnowledgeMaintainer } from '../access/maintenance';
 
 export class DiscoveryError extends Error {
   constructor(readonly status: 400 | 403 | 404 | 409, readonly code = 'DISCOVERY_UNAVAILABLE') { super(code); }
@@ -78,23 +78,15 @@ export async function folderOverview(db: ResourceTransaction, authority: Knowled
   const lastViewed = new Map(visits.map(visit => [visit.pageId, visit.lastViewedAt.toISOString()]));
   const withVisit = (document: DiscoveryDocument): DiscoveryDocument => ({ ...document, lastViewedAt: lastViewed.get(document.id) ?? null });
   return { folder: { id: folder.id, name: folder.name, defaultAccess: folder.defaultAccess, metadata: { ...metadata, ...(metadata.pinnedPageIds ? { pinnedPageIds: visiblePinned.map(document => document.id) } : {}) } }, total: count?.count ?? 0,
-    canManage: canManageFolder(policy, authority), canCreate: level === 'edit' || level === 'full',
+    canManage: canMaintainKnowledge(authority.role) && canManageFolder(policy, authority), canCreate: canMaintainKnowledge(authority.role) && (level === 'edit' || level === 'full'),
     documents: items.slice(0, limit).map(serialize).map(withVisit), pinned: tab.data === 'overview' ? [] : visiblePinned.map(withVisit), nextOffset: items.length > limit ? offset + limit : null };
 }
 export async function updateFolder(db: ResourceTransaction, authority: KnowledgeRequestContext, folderId: string, input: unknown) {
   if (!authority.scopes.includes('write')) throw new DiscoveryError(403);
   const parsed = folderUpdateSchema.safeParse(input); if (!parsed.success) throw new DiscoveryError(400, 'INVALID_INPUT');
   await lockPermissionKnowledgeBase(db, authority.knowledgeBaseId);
-  // A queued writer must not keep a role or credential that expired while waiting.
-  if (authority.credential.kind === 'session') {
-    await activeSessionMember(db, authority.knowledgeBaseId, { userId: authority.userId, sessionId: authority.credential.sessionId }, true);
-  } else {
-    const [token] = await db.select({ role: member.role, scopes: personalAccessToken.scopes }).from(personalAccessToken)
-      .innerJoin(authUser, eq(authUser.id, personalAccessToken.userId))
-      .innerJoin(member, and(eq(member.knowledgeBaseId, personalAccessToken.knowledgeBaseId), eq(member.userId, personalAccessToken.userId)))
-      .where(and(eq(personalAccessToken.knowledgeBaseId, authority.knowledgeBaseId), eq(personalAccessToken.id, authority.credential.tokenId), eq(personalAccessToken.userId, authority.userId), eq(authUser.emailVerified, true), isNull(personalAccessToken.revokedAt), sql`(${personalAccessToken.expiresAt} is null or ${personalAccessToken.expiresAt}>clock_timestamp())`)).for('share');
-    if (!token || !(['read', 'write'] as const).every(scope => token.scopes.includes(scope))) throw new DiscoveryError(403);
-  }
+  try { await requireKnowledgeMaintainer(db, authority); }
+  catch { throw new DiscoveryError(403); }
   const [folder] = await db.select().from(teamspace).where(and(eq(teamspace.knowledgeBaseId, authority.knowledgeBaseId), eq(teamspace.id, folderId))).for('update');
   if (!folder) throw new DiscoveryError(404);
   const [currentMember] = await db.select({ role: member.role }).from(member).where(and(eq(member.knowledgeBaseId, authority.knowledgeBaseId), eq(member.userId, authority.userId)));

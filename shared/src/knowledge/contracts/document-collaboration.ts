@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { entityIdSchema, pageScopeSchema, timestampSchema, permissionLevelSchema, memberRoleSchema } from './primitives';
-import { resourcePermissionSchema } from './member-access';
+import { entityIdSchema, timestampSchema, permissionLevelSchema, memberRoleSchema } from './primitives';
+import { resourcePermissionSchema } from './resource-permissions';
 
 export const documentPersonSchema = z.object({
   id: entityIdSchema, name: z.string(), image: z.string().nullable(),
@@ -13,15 +13,13 @@ export const documentGrantSchema = z.object({
 });
 export type DocumentGrant = z.infer<typeof documentGrantSchema>;
 export const documentSharingSchema = z.object({
-  userId: entityIdSchema, level: permissionLevelSchema, canManage: z.boolean(),
-  canInvite: z.boolean(), inheritsPermissions: z.boolean(),
-  grants: z.array(documentGrantSchema), people: z.array(documentPersonSchema),
+  level: permissionLevelSchema, canManage: z.boolean(),
+  inheritsPermissions: z.boolean(),
+  grants: z.array(documentGrantSchema),
   publication: z.object({ id: entityIdSchema, token: z.string().nullable(), expiresAt: timestampSchema.nullable() }).nullable(),
-  invitations: z.array(z.object({ id: entityIdSchema, email: z.string(), level: permissionLevelSchema, expiresAt: timestampSchema })),
 });
 export type DocumentSharing = z.infer<typeof documentSharingSchema>;
-export const documentDirectorySchema = z.object({ users: z.array(documentPersonSchema.extend({ email: z.string() })) });
-export const documentInvitationReplySchema = pageScopeSchema.extend({ invitationId: entityIdSchema, token: z.string() });
+export const documentDirectorySchema = z.object({ users: z.array(documentPersonSchema.omit({ role: true }).extend({ email: z.string() })) });
 export const documentMutationReplySchema = z.object({}).passthrough();
 export const documentPermissionInputSchema = z.object({
   principal: z.string().regex(/^(user|knowledgeBase):[a-f0-9-]{36}$/i),
@@ -31,11 +29,6 @@ export const documentPublicationInputSchema = z.object({
   enabled: z.boolean(), rotate: z.boolean().default(false),
   expiresAt: timestampSchema.nullable().optional(),
 });
-export const documentInvitationInputSchema = z.object({
-  email: z.email().transform(value => value.trim().toLowerCase()),
-  level: resourcePermissionSchema.default('view'),
-});
-export const documentInviteAcceptSchema = pageScopeSchema.extend({ invitationId: entityIdSchema, token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 export const documentStatisticsSchema = z.object({
   createdAt: timestampSchema, updatedAt: timestampSchema,
   characters: z.number().int(), words: z.number().int(), paragraphs: z.number().int(), readingSeconds: z.number().int(),

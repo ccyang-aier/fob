@@ -109,7 +109,7 @@ export function CompanionChat({ open, anchor, context, chat, onClose, onSource, 
     else onClose();
   }
   function startNew() { chat.newConversation(); setDraft({ key, text: '' }); setHistory({ key, open: false, filter: '' }); follow.current = true; setLatest(false); input.current?.focus(); }
-  const stateLabel = context.status === 'checking' ? t('checking') : context.status === 'signed-out' ? t('signedOut') : context.status === 'local' ? t('local') : context.status === 'error' ? t('contextError') : t('noLibrary');
+  const stateLabel = context.status === 'checking' ? t('checking') : context.status === 'signed-out' ? t('signedOut') : context.status === 'error' ? t('contextError') : t('noLibrary');
   const results = chat.conversations.filter(item => item.title.toLocaleLowerCase(locale).includes(filter.trim().toLocaleLowerCase(locale)));
   if (!open) return null;
   return <div ref={surface} className={styles.chat} role="dialog" aria-modal="false" aria-label={t('chat')} data-companion-chat data-chat-pending={pending || undefined} onKeyDown={escape}>

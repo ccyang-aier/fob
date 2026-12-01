@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { entityIdSchema } from '../../resources';
-export { entityIdSchema, timestampSchema, paginationSchema, memberRoleSchema, invitationRoleSchema } from '../../resources';
+export { entityIdSchema, timestampSchema, paginationSchema, memberRoleSchema } from '../../resources';
 export type { MemberRole } from '../../resources';
 export const knowledgeBaseScopeSchema = z.strictObject({ knowledgeBaseId: entityIdSchema });
 export type KnowledgeBaseScope = z.infer<typeof knowledgeBaseScopeSchema>;

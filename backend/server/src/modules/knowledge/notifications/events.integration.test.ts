@@ -4,7 +4,7 @@ import type { PermissionLevel, KnowledgeBaseEvent } from '@fob/shared/knowledge/
 import { withKnowledgeBase } from '../../../platform/database/resources/transaction';
 import { responseCookie, testPassword } from '../../../platform/identity/auth-test-server';
 import type { FobIdentity } from '../../../platform/identity/identity';
-import { createKnowledgeBaseEventRuntime } from '../collaboration/events';
+import { createKnowledgeBaseEventRuntime } from '../events/channel';
 import { createCommentThread } from '../comments/mutations';
 import { replaceAuthorizedPageAcl } from '../permissions/mutations';
 import { createPermissionsFixture, until, type PermissionsFixture } from '../permissions/permissions-test-fixture';
@@ -42,7 +42,7 @@ describe('notification knowledgeBase events', () => {
       createCommentThread(db, { knowledgeBaseId, pageId, userId: actorId, bodyMd: 'Live notice', mentions: [mentioned] }));
   }
 
-  async function memberOf(knowledgeBaseId: string, name: string, inviter: PermissionTestActor): Promise<FobIdentity> {
+  async function memberOf(knowledgeBaseId: string, name: string): Promise<FobIdentity> {
     const email = `${name}@notifications.test`;
     const signup = await fixture.server.request('/sign-up/email', { email, name, password: testPassword });
     expect(signup.status).toBe(200);
@@ -50,8 +50,7 @@ describe('notification knowledgeBase events', () => {
     const signed = await fixture.server.request('/sign-in/email', { email, password: testPassword });
     expect(signed.status).toBe(200);
     const identity = await (await fetch(`${fixture.server.origin}/test/identity`, { headers: { cookie: responseCookie(signed) } })).json() as FobIdentity;
-    const invitation = await fixture.organization.createInvitation(inviter.identity, { knowledgeBaseId, email, role: 'member' });
-    await fixture.organization.acceptInvitation(identity, { knowledgeBaseId, invitationId: invitation.invitation.id, token: invitation.token });
+    await fixture.setMembership(knowledgeBaseId, identity.userId, 'member');
     return identity;
   }
 
@@ -89,7 +88,7 @@ describe('notification knowledgeBase events', () => {
     const betaTree = await fixture.tree({ resource: 'beta' });
     const owner = fixture.owner.identity.userId;
     const reader = fixture.reader.identity.userId;
-    const guest = await memberOf(fixture.beta.id, 'events-guest', fixture.foreign);
+    const guest = await memberOf(fixture.beta.id, 'events-guest');
 
     const alpha = recorder(fixture.alpha.id);
     const beta = recorder(fixture.beta.id);

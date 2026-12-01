@@ -12,11 +12,6 @@ export const knowledgeMessages = defineMessages({
   image: ['图片', 'Image'],
   video: ['视频', 'Video'],
   audio: ['音频', 'Audio'],
-  localAssetNotFoundTheBrowserMayHave: [
-    '本机资源不存在，请检查知识库文件夹',
-    'Local asset not found. Check the knowledge folder.',
-  ],
-  unableToReadLocalAsset: ['无法读取本机资源', 'Unable to read local asset'],
   unableToReadTeamAssetCheckPermissionsOr: [
     '无法读取团队资源，请检查权限或存储服务。',
     'Unable to read team asset. Check permissions or storage service.',
@@ -31,7 +26,6 @@ export const knowledgeMessages = defineMessages({
     'Document is not connected to asset storage.',
   ],
   choose: ['请选择', 'Choose'],
-  unableToSaveFile: ['文件保存失败', 'Unable to save file'],
   choose2: ['选择', 'Choose'],
   loading: ['正在加载', 'Loading'],
   open: ['打开', 'Open'],

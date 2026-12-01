@@ -1,6 +1,6 @@
 # 页面动态验收
 
-当前设计：[文档协作、分享与洞察](../../docs/document-collaboration.md#页面动态)。
+当前设计：[当前文档阅读、分享与互动](../../docs/document-reading.md#页面动态)。
 
 ## 实现范围
 

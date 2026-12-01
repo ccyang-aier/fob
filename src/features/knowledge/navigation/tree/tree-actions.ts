@@ -60,10 +60,9 @@ export function treeActionsForRow(): readonly TreeAction[] {
   return rowActions();
 }
 
-/** Credential gate only. Viewers and guests may hold explicit resource write rights; the API checks each target. */
+/** Knowledge-base managers can maintain content in the resources they are allowed to edit. */
 export function canEditTree(access: KnowledgeAccess | undefined): boolean {
-  if (!access) return false;
-  return access.scopes.includes('write');
+  return Boolean(access?.scopes.includes('write') && (access.role === 'owner' || access.role === 'admin'));
 }
 
 export function readOnlyTreeReason(locale?: Locale) {

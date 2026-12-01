@@ -2,16 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { createTeamspaceInputSchema, listTeamspacesInputSchema, moveTeamspaceInputSchema, removeTeamspaceInputSchema, teamspaceScopeSchema, updateTeamspaceInputSchema } from '@fob/shared/knowledge/contracts';
-import type { Teamspace, TeamspaceScope } from '@fob/shared/knowledge/contracts';
+import type { MemberRole, Teamspace, TeamspaceScope } from '@fob/shared/knowledge/contracts';
 import { page, teamspace, teamspaceMemberAccess } from '../../../platform/database/resources/schema';
 import type { ResourceTransaction } from '../../../platform/database/resources/transaction';
 import type { FobIdentity } from '../../../platform/identity/identity';
 import { inKnowledgeBase } from './context';
-import { currentIdentity, pageOf, requireManager } from '../../../platform/resources/context';
+import { currentIdentity, pageOf } from '../../../platform/resources/context';
 import { ResourceRequestError, parseInput } from '../../../platform/resources/errors';
 import { recordFolderSubscriptionChange } from '../subscriptions/service';
 import { appendKnowledgeOutbox } from '../workers/outbox';
 import { canManageFolder, readFolderAccess, readVisibleFolderAccess } from './folder-access';
+import { canMaintainKnowledge } from '../access/maintenance';
 
 const targetTeamspace = (scope: TeamspaceScope) => and(eq(teamspace.knowledgeBaseId, scope.knowledgeBaseId), eq(teamspace.id, scope.teamspaceId));
 const teamspaceView = (row: typeof teamspace.$inferSelect): Teamspace => ({ knowledgeBaseId: row.knowledgeBaseId, id: row.id, parentId: row.parentId, name: row.name, defaultAccess: row.defaultAccess, icon: row.metadata.icon ?? null });
@@ -48,20 +49,17 @@ export interface TeamspacePermissionInvalidator {
 }
 
 export function teamspaceOperations(pool: Pool, permissions: TeamspacePermissionInvalidator) {
-  function mutate<T>(identity: FobIdentity, scope: TeamspaceScope, operation: (db: ResourceTransaction, record: typeof teamspace.$inferSelect, actorId: string) => Promise<T>, adminOnly = false) {
+  function mutate<T>(identity: FobIdentity, scope: TeamspaceScope, operation: (db: ResourceTransaction, record: typeof teamspace.$inferSelect, actor: { userId: string; role: MemberRole }) => Promise<T>) {
     return inKnowledgeBase(pool, identity, scope.knowledgeBaseId, true, async ({ db, role, actor }) => {
-      if (adminOnly) requireManager(role);
+      if (!canMaintainKnowledge(role)) throw new ResourceRequestError('FORBIDDEN', 'Knowledge base administration is required.', 403);
       const policy = (await readFolderAccess(db, scope.knowledgeBaseId)).find(folder => folder.teamspaceId === scope.teamspaceId);
-      if (!policy) {
-        requireManager(role);
-        throw new ResourceRequestError('TEAMSPACE_NOT_FOUND', 'Folder was not found.', 404);
-      }
+      if (!policy) throw new ResourceRequestError('TEAMSPACE_NOT_FOUND', 'Folder was not found.', 404);
       if (!canManageFolder(policy, { userId: actor.userId, role })) throw new ResourceRequestError('FORBIDDEN', 'Folder management permission is required.', 403);
       // FOR UPDATE conflicts with a new page's FK key-share lock. The empty
       // check and a container mutation cannot race a committed child insertion.
       const record = await loadTeamspace(db, scope, true);
       await currentIdentity(db, identity); // Its expiry may pass while waiting here.
-      return operation(db, record, actor.userId);
+      return operation(db, record, { userId: actor.userId, role });
     });
   }
 
@@ -69,13 +67,14 @@ export function teamspaceOperations(pool: Pool, permissions: TeamspacePermission
     async createTeamspace(identity: FobIdentity, input: unknown) {
       const parsed = parseInput(createTeamspaceInputSchema, input);
       return inKnowledgeBase(pool, identity, parsed.knowledgeBaseId, true, async ({ db, role, actor }) => {
+        if (!canMaintainKnowledge(role)) throw new ResourceRequestError('FORBIDDEN', 'Knowledge base administration is required.', 403);
         if (parsed.parentId) {
           const parent = (await readFolderAccess(db, parsed.knowledgeBaseId)).find(folder => folder.teamspaceId === parsed.parentId);
-          if (!parent) { requireManager(role); throw new ResourceRequestError('TEAMSPACE_NOT_FOUND', 'Folder was not found.', 404); }
+          if (!parent) throw new ResourceRequestError('TEAMSPACE_NOT_FOUND', 'Folder was not found.', 404);
           if (!canManageFolder(parent, { userId: actor.userId, role })) throw new ResourceRequestError('FORBIDDEN', 'Parent folder management permission is required.', 403);
           await loadTeamspace(db, { knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: parsed.parentId }, true);
           await currentIdentity(db, identity);
-        } else requireManager(role);
+        }
         const [created] = await db.insert(teamspace).values({ ...parsed, id: randomUUID() }).returning();
         await db.insert(teamspaceMemberAccess).values({ knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: created!.id, userId: actor.userId, level: 'full' });
         return teamspaceView(created!);
@@ -99,21 +98,24 @@ export function teamspaceOperations(pool: Pool, permissions: TeamspacePermission
     },
     async updateTeamspace(identity: FobIdentity, input: unknown) {
       const parsed = parseInput(updateTeamspaceInputSchema, input);
-      return mutate(identity, parsed, async (db, existing, actorId) => {
+      return mutate(identity, parsed, async (db, existing, actor) => {
         const [updated] = await db.update(teamspace).set({ name: parsed.name, defaultAccess: parsed.defaultAccess, metadata: { ...existing.metadata, revision: (existing.metadata.revision ?? 0) + 1 }, updatedAt: sql`clock_timestamp()` })
           .where(targetTeamspace(parsed)).returning();
         if (parsed.defaultAccess !== undefined && parsed.defaultAccess !== existing.defaultAccess) {
           await permissions.invalidate(db, { knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: parsed.teamspaceId });
         }
-        if (parsed.name !== undefined && parsed.name !== existing.name) for (const event of await recordFolderSubscriptionChange(db, { knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: parsed.teamspaceId, actorId })) await appendKnowledgeOutbox(db, event);
+        if (parsed.name !== undefined && parsed.name !== existing.name) for (const event of await recordFolderSubscriptionChange(db, { knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: parsed.teamspaceId, actorId: actor.userId })) await appendKnowledgeOutbox(db, event);
         return teamspaceView(updated!);
       });
     },
     async moveTeamspace(identity: FobIdentity, input: unknown) {
       const parsed = parseInput(moveTeamspaceInputSchema, input);
-      return mutate(identity, parsed, async (db, existing) => {
+      return mutate(identity, parsed, async (db, existing, actor) => {
         if (parsed.parentId === existing.parentId) return teamspaceView(existing);
         if (parsed.parentId) {
+          const destination = (await readFolderAccess(db, parsed.knowledgeBaseId)).find(folder => folder.teamspaceId === parsed.parentId);
+          if (!destination) throw new ResourceRequestError('TEAMSPACE_NOT_FOUND', 'Folder was not found.', 404);
+          if (!canManageFolder(destination, actor)) throw new ResourceRequestError('FORBIDDEN', 'Destination folder management permission is required.', 403);
           await loadTeamspace(db, { ...parsed, teamspaceId: parsed.parentId }, true);
           await currentIdentity(db, identity);
           // The knowledge-base write lock serializes competing moves. UNION also
@@ -131,7 +133,7 @@ export function teamspaceOperations(pool: Pool, permissions: TeamspacePermission
           await permissions.invalidate(db, { knowledgeBaseId: parsed.knowledgeBaseId, teamspaceId: parsed.teamspaceId });
         }
         return teamspaceView(updated!);
-      }, true);
+      });
     },
     async removeTeamspace(identity: FobIdentity, input: unknown) {
       const scope = parseInput(removeTeamspaceInputSchema, input);

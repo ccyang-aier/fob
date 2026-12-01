@@ -17,8 +17,8 @@
 | 用途 | 选择 |
 | --- | --- |
 | 文件夹/文档/标签 | FA7 `folder` / `file-lines` / `tag` |
-| 成员/模板/设置/帮助 | FA7 `user-group` / `table-cells-large` / `gear` / `circle-question` |
-| 邀请成员/查看有效权限/添加授权 | FA7 `user-plus` / `eye` / `shield-halved`，统一经 `UserPlus` / `Eye` / `ShieldCheck` 引用 |
+| 设置/帮助 | FA7 `gear` / `circle-question` |
+| 权限控制 | FA7 `shield-halved`，统一经 `ShieldCheck` 引用 |
 | 咖啡/通知/分享 | FA7 `mug-saucer` / `bell` / `share-nodes`；咖啡不另加底色容器 |
 | 咖啡券 | FA7 `ticket`，经统一 `Ticket` 入口展示券类内容 |
 | 前进后退/对外打开/更多 | Lucide 细线箭头、`ExternalLink`、`Ellipsis`；更多是独立三点 |
@@ -27,12 +27,11 @@
 | 加减/关闭/勾选/缩放/刷新 | Lucide 对应简单控制符号 |
 | 下拉菜单选中对勾 | `SelectionCheck` 使用官方 Lucide `Check`，固定 18px、2px 线宽；共享单选/复选、字体、权限、知识库、账户状态、搜索筛选及表格菜单统一使用，普通动作反馈继续用 `Check` |
 | 搜索/拆分视图 | FA7 `magnifying-glass` / `table-columns`，系统入口与操作菜单一致；搜索在小尺寸下加同色 16 SVG 单位描边进行光学校正，保留官方填充路径和固定布局尺寸 |
-| 成员权限矩阵的文件夹入口 | 按用户选定 UX 使用官方 Lucide `Folder`，集中导出 `FolderOutline`；仅用于权限表中的轻量文件夹控制 |
 | 加载/复选框边界 | 已登记的 Lucide 轮廓控制，不增加厚重外框 |
 | 主题月亮 | FA7 Solid `moon`，使用官方实心造型 |
 | 星标/点赞等切换状态 | 未选中 Lucide 轮廓，已选中 FA7 Solid，保留状态含义 |
 | H1/H2/H3 等编辑指令 | 保留区别明确的 Lucide 标题级别；其他格式、媒体和资源类型使用 FA7 对应语义 |
-| AI 生成块与可视化入口 | `GenerateStar` 使用用户指定的倾斜五角轮廓和右下长尖，集中于固定摘要的 `generate-star-icon.tsx`，生成菜单、生成块及文档助手共用；不复用收藏星或 Lucide 四角 `Sparkle`。`ShapesOutline` 按参考的四格排列组合官方 `Diamond` / `Circle` / `Triangle` / `Square`；两者同为 16px 请求尺寸、等效 1.75 标准画布线宽。四格单元占整体 7/16，内部原版 glyph 的 4px 画布线宽等效于整体 1.75px，保持缩放后实际笔画一致。 |
+| AI 接入 | `GenerateStar` 使用用户指定的倾斜五角轮廓和右下长尖，集中于固定摘要的 `generate-star-icon.tsx`，用于 AI 设置和深度模型。 |
 | AI 草稿修改要求 | 参考中的轻量指针控制使用官方 Lucide `MousePointer2`，集中导出 `SelectionEdit`；与既有轮廓撤销、上箭头及勾选配套使用 |
 | AI 接入设置、选区 AI 操作与协作者身份 | 同样复用 `GenerateStar`；非 React 的协作光标旗标经 `createGenerateStarElement` 克隆该共享组件的静态渲染结果，保留既有 9px 角色尺寸，不保存另一份路径或强制填色。 |
 | 文档块拖拽手柄 | FA7 `grip-vertical`，集中导出 `DotsSixVertical`；六点造型，14px 图形、24px 拖拽区域 |
@@ -62,9 +61,9 @@ Lucide 默认线宽 1.75，避免导航箭头和更多过粗；用户要求更�
 
 ### 默认文档空状态
 
-Fob 文档类页面统一使用 `src/components/empty-state.tsx` 的 `EmptyState`，包括团队与本机的星标、草稿、最近、回收站、文档列表、文件夹文档页和模板中心。组件提供居中的叠页插图、标题、可选说明和操作区；空列表不再包裹大边框，各页面保留真实文案、筛选恢复操作和创建权限。加载、错误、权限不足、尚未选择知识库、成员列表和编辑器空正文保持各自语义。
+Fob 文档类页面统一使用 `src/components/empty-state.tsx` 的 `EmptyState`，包括在线知识库的星标、草稿、最近、回收站、文档列表和文件夹文档页。组件提供居中的叠页插图、标题、可选说明和操作区；空列表不再包裹大边框，各页面保留真实文案、筛选恢复操作和创建权限。加载、错误、权限不足、尚未选择知识库和正文为空保持各自语义。
 
-插图采用用户确认的模板空状态造型，来源于首次实现 `e24a006` 的官方 Lucide `FileText`。集中目录以 `EmptyDocument` 导出，仅由共享的 `EmptyDocumentIllustration` 组合叠页；57×72px 前景纸页、1.15 图形线宽、48% `--muted` 与 `--panel` 的浅灰图形，以及 80% `--control-border` 与 `--panel` 的 1px 边框共同构成标准。插图由 CSS 管理尺寸，不经过通用控件的尺寸缩放，并以 `aria-hidden` 标记为装饰内容。模板卡片、菜单和文档内容图标继续使用既定映射。
+插图采用用户确认的模板空状态造型，来源于首次实现 `e24a006` 的官方 Lucide `FileText`。集中目录以 `EmptyDocument` 导出，仅由共享的 `EmptyDocumentIllustration` 组合叠页；57×72px 前景纸页、1.15 图形线宽、48% `--muted` 与 `--panel` 的浅灰图形，以及 80% `--control-border` 与 `--panel` 的 1px 边框共同构成标准。插图由 CSS 管理尺寸，不经过通用控件的尺寸缩放，并以 `aria-hidden` 标记为装饰内容。菜单和文档内容图标使用各自的既定映射。
 
 ### 用户指定的 Outline 文件夹首页参考
 

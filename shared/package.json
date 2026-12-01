@@ -16,7 +16,6 @@
     "./knowledge/schema/suggestions": "./src/knowledge/schema/suggestions/index.ts",
     "./knowledge/search": "./src/knowledge/search/index.ts",
     "./knowledge/subscriptions": "./src/knowledge/subscriptions/index.ts",
-    "./knowledge/templates": "./src/knowledge/templates/index.ts",
     "./knowledge/text-import": "./src/knowledge/text-import/index.ts",
     "./resources": "./src/resources/index.ts",
     "./rewards": "./src/rewards/index.ts"

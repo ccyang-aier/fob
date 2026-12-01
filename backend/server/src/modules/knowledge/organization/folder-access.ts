@@ -55,7 +55,7 @@ export async function readFolderAccess(db: ResourceReadTransaction, knowledgeBas
 }
 
 export function canManageFolder(folder: FolderAccessPolicy, actor: { userId: string; role: MemberRole }) {
-  return actor.role === 'owner' || folderAccessForMember(folder, actor).level === 'full';
+  return actor.role === 'owner' || (actor.role === 'admin' && folderAccessForMember(folder, actor).level === 'full');
 }
 
 /** Only owners may inspect all folder metadata; every other role needs a resource grant. */

@@ -4,7 +4,6 @@ import { documentMetadataMessages } from './messages';
 /** Presentation metadata uses codes, independent of the active display language. */
 export const documentSourceCodes = [
   'knowledge-base',
-  'local-document',
   'local-upload',
   'figma',
   'feishu',
@@ -17,7 +16,6 @@ export type DocumentIndexStatus = (typeof documentIndexStatuses)[number];
 
 const sourceKeys = {
   'knowledge-base': 'knowledgeBase',
-  'local-document': 'localDocument',
   'local-upload': 'localUpload',
   figma: 'figma',
   feishu: 'feishu',

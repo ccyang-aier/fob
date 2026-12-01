@@ -12,9 +12,20 @@ let applyModules: (typeof import('..'))['applyEditorBlockModules'];
 let TooltipProvider: (typeof import('@/components/ui/tooltip'))['TooltipProvider'];
 const saved: { base: string; name: string }[] = [];
 const replacement = 'asset:' + 'a'.repeat(64);
-mock.module('../../../assets/local-assets', () => ({
-  saveLocalAsset: async (base: string, file: File) => { saved.push({ base, name: file.name }); return replacement; },
-  readLocalAsset: async () => ({ blob: new Blob(['png'], { type: 'image/png' }), name: 'replacement.png', mime: 'image/png', size: 3 }),
+mock.module('../../../assets/use-asset-uploads', () => ({
+  useAssetUploads: ({ knowledgeBaseId, onUploaded }: import('../../../assets/use-asset-uploads').UseAssetUploadsOptions) => ({
+    items: [],
+    addFiles(files: Iterable<File>) {
+      for (const file of files) {
+        saved.push({ base: knowledgeBaseId, name: file.name });
+        onUploaded?.({ hash: replacement.slice(6), name: file.name, mime: file.type, size: file.size, reused: false, created: true });
+      }
+    },
+  }),
+}));
+const assetUrl = 'https://images.example/replacement.png';
+mock.module('../../../assets/download-with-retry', () => ({
+  downloadAssetWithRetry: async () => ({ url: assetUrl, expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
 }));
 mock.module('next/image', () => ({ default: ({ unoptimized, ...props }: ImgHTMLAttributes<HTMLImageElement> & { unoptimized?: boolean }) => { void unoptimized; return createElement('img', props); } }));
 const previous = new Map<string, PropertyDescriptor | undefined>();
@@ -44,7 +55,7 @@ afterAll(async () => {
 async function mountImage() {
   const container = document.createElement('div'), host = document.createElement('div');
   container.append(host); document.body.append(container);
-  const editor = new Editor({ element: host, extensions: [...applyModules(createKnowledgeExtensions(), { localKnowledgeBaseId: 'image-actions-test' }),
+  const editor = new Editor({ element: host, extensions: [...applyModules(createKnowledgeExtensions(), { knowledgeBaseId: 'image-actions-test' }),
     Extension.create({ name: 'imageLayoutHistory', addProseMirrorPlugins: () => [history()] })], content: {
     type: 'doc', content: [{ type: 'image', attrs: { src: 'https://images.example/original.png', title: 'Original image', alt: 'Original alt', caption: 'Keep this caption', blockId: 'keep-image-id' } }],
   } });
@@ -86,7 +97,7 @@ test('image actions open the current image in a modal and replace it in place, p
     await fixture.select();
     expect(saved.at(-1)).toEqual({ base: 'image-actions-test', name: 'replacement.png' });
     expect(editor.state.doc.firstChild?.attrs).toMatchObject({ src: replacement, title: 'replacement.png', alt: 'replacement.png', blockId: 'keep-image-id', caption: 'Keep this caption' });
-    expect(block.querySelector('img')?.getAttribute('src')?.startsWith('blob:')).toBe(true);
+    expect(block.querySelector('img')?.getAttribute('src')).toBe(assetUrl);
   } finally { await fixture.dispose(); }
 });
 

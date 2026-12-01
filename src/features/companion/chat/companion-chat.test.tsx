@@ -8,7 +8,7 @@ import type { CompanionChatContext, CompanionChatController } from './types';
 import type { TooltipProvider as Provider } from '@/components/ui/tooltip';
 
 const base = '10000000-0000-4000-8000-000000000001', page = '10000000-0000-4000-8000-000000000002', id = '10000000-0000-4000-8000-000000000003';
-const context: CompanionChatContext = { status: 'ready', userId: 'alice', knowledgeBaseId: base, knowledgeBaseName: 'Research', canConfigureAI: true, document: { pageId: page, title: 'Launch plan', editable: true } };
+const context: CompanionChatContext = { status: 'ready', userId: 'alice', knowledgeBaseId: base, knowledgeBaseName: 'Research', canConfigureAI: true, document: { pageId: page, title: 'Launch plan' } };
 const source: AssistantSource = { id: 2, pageId: page, blockId: 'intro', title: 'Launch plan', excerpt: 'Owner is Lin.' };
 const turn: AssistantTurn = { id, question: 'Who owns the launch?', answer: 'Lin owns it [2](fob-source:2).', mode: 'document', pageId: page, status: 'done', sources: [source], errorCode: null, createdAt: '2026-11-09T00:00:00.000Z', appliedPageId: null, model: 'model', inputTokens: 20, outputTokens: 10 };
 const conversation: AssistantConversation = { id, title: 'Launch owner', updatedAt: turn.createdAt, turns: [turn] };
@@ -117,7 +117,7 @@ test('restoring history keeps the scroll host and draft stable, and streaming do
   expect(document.querySelector('[role="log"]')).toBe(scrollHost); expect(document.querySelector('[data-companion-bubble="answer"]')).toBe(answer);
 });
 
-test('signed-out and local scopes cannot send, and sign-in recovery never opens AI settings', async () => {
+test('signed-out scopes cannot send, and sign-in recovery never opens AI settings', async () => {
   await render({ context: { ...context, status: 'signed-out', userId: null, document: null } });
   expect(document.querySelector('a[href="/auth"]')?.textContent).toBe('Sign in'); expect(control('Send').disabled).toBe(true);
   await openMenu('More conversation actions');
@@ -125,8 +125,6 @@ test('signed-out and local scopes cannot send, and sign-in recovery never opens 
   expect(setting).toBeUndefined(); expect(settingsOpened).toBe(0);
   await menu('Play with Coal'); expect(interacted).toBe(1);
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-  await render({ context: { ...context, status: 'local' } });
-  expect(document.body.textContent).toContain('AI chat is not available for local knowledge bases'); expect(sent).toHaveLength(0);
 });
 
 test('busy answers expose stop and valid source controls, without a fake source link for an uncited greeting', async () => {

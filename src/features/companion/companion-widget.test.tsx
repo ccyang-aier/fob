@@ -121,7 +121,7 @@ test('right-click and Shift+F10 preserve original interaction tools, with mutual
 test('real workspace publications drive scope and source/settings callbacks without providers or URL inference', async () => {
   await render(); expect(input().scope).toEqual({ userId, knowledgeBaseId, pageId: null });
   const documentOwner = Symbol();
-  await perform(() => { leases.push(companionContextStore.document(documentOwner, { userId, knowledgeBaseId, document: { pageId, title: 'Actual document', editable: false } })); });
+  await perform(() => { leases.push(companionContextStore.document(documentOwner, { userId, knowledgeBaseId, document: { pageId, title: 'Actual document' } })); });
   expect(input().scope).toEqual({ userId, knowledgeBaseId, pageId });
   await perform(() => trigger().click()); expect(document.querySelector('[data-test-document]')?.textContent).toBe('Actual document');
   await click('Open source'); expect(requestOpenPageBlock.mock.calls).toEqual([[{ knowledgeBaseId, pageId: source.pageId, blockId: source.blockId }]]);
@@ -130,7 +130,7 @@ test('real workspace publications drive scope and source/settings callbacks with
   await perform(() => { leases.push(companionContextStore.workspace(Symbol(), { status: 'ready', userId: nextUser, knowledgeBaseId: nextBase, knowledgeBaseName: 'Next workspace', canConfigureAI: false })); });
   expect(input().scope).toEqual({ userId: nextUser, knowledgeBaseId: nextBase, pageId: null });
   await perform(() => trigger().click()); expect(document.querySelector('[data-test-document]')?.textContent).toBe('Next workspace');
-  await perform(() => { leases.push(companionContextStore.workspace(Symbol(), { status: 'local', userId: nextUser, knowledgeBaseId: nextBase, knowledgeBaseName: 'Local', canConfigureAI: false })); });
+  await perform(() => { leases.push(companionContextStore.workspace(Symbol(), { status: 'no-knowledge-base', userId: nextUser, knowledgeBaseId: null, knowledgeBaseName: '', canConfigureAI: false })); });
   expect(input().scope).toBeNull(); await click('Open source'); expect(requestOpenPageBlock.mock.calls).toHaveLength(1);
   await perform(() => { leases.push(companionContextStore.workspace(Symbol(), { status: 'signed-out', userId: null, knowledgeBaseId: null, knowledgeBaseName: '', canConfigureAI: false })); });
   expect(input().scope).toBeNull(); expect(chat()).not.toBeNull(); expect(document.querySelector('[data-test-document]')?.textContent).toBe('');

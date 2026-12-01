@@ -13,11 +13,6 @@ import { knowledgeMessages } from './client.messages';
  * non-GET request; list endpoints paginate by UUID cursor.
  */
 
-import { authenticatedFetch } from '@/lib/authenticated-fetch';
-import type { MemberRole } from '@fob/shared/resources';
-import type { KnowledgeBaseMemberSummary } from '@fob/shared/knowledge/contracts';
-import { changeMemberRolesInputSchema } from '@fob/shared/knowledge/contracts';
-import { getFobApiOrigin } from '@/lib/fob-api-endpoint';
 import {
   OrganizationDataError,
   normalizeOrganizationError,
@@ -26,15 +21,8 @@ import {
 
 const knowledgeT = createTranslator(knowledgeMessages);
 
-export type { MemberRole, KnowledgeBaseMemberSummary };
-
-export type MemberRecord = Pick<KnowledgeBaseMemberSummary, 'knowledgeBaseId' | 'userId' | 'role'>;
 export type OrganizationPage<T> = { items: T[]; nextCursor: string | null };
 export type RemovedResult = { removed: true };
-
-export const memberRoles: readonly MemberRole[] = ['owner', 'admin', 'member', 'viewer', 'guest'];
-
-const organizationPathPrefix = '/api/knowledge-bases';
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -63,12 +51,6 @@ export function requireName(value: string): string {
   return parsed.value;
 }
 
-function requireRole(value: MemberRole): MemberRole {
-  if (!memberRoles.includes(value))
-    throw new OrganizationDataError('INVALID_INPUT', { message: knowledgeT('unknownMemberRole') });
-  return value;
-}
-
 export type OrganizationListOptions = {
   cursor?: string | null;
   limit?: number;
@@ -76,7 +58,6 @@ export type OrganizationListOptions = {
 };
 
 export type OrganizationClientDeps = {
-  /** Resolved API origin (the U01 resolver in the browser binding). */
   origin: () => Promise<string>;
   fetchImpl: typeof fetch;
 };
@@ -160,49 +141,3 @@ export function listQuery(
   }
   return { cursor: options.cursor ?? undefined, limit: options.limit };
 }
-
-export function createOrganizationClient(deps: OrganizationClientDeps) {
-  const request = createOrganizationRequest(deps);
-  return {
-    listMembers(knowledgeBaseId: string, options: OrganizationListOptions = {}) {
-      const scope = requireUuid(knowledgeBaseId, 'knowledgeBaseId');
-      return request<OrganizationPage<KnowledgeBaseMemberSummary>>({
-        method: 'GET',
-        path: `${organizationPathPrefix}/${scope}/members`,
-        query: listQuery(options),
-        signal: options.signal,
-      });
-    },
-    changeMemberRole(knowledgeBaseId: string, input: { userId: string; role: MemberRole }) {
-      const scope = requireUuid(knowledgeBaseId, 'knowledgeBaseId');
-      const userId = requireUuid(input.userId, 'userId');
-      return request<MemberRecord>({
-        method: 'PATCH',
-        path: `${organizationPathPrefix}/${scope}/members/${userId}`,
-        body: { role: requireRole(input.role) },
-      });
-    },
-    changeMemberRoles(knowledgeBaseId: string, input: { userIds: string[]; role: MemberRole }) {
-      const parsed = changeMemberRolesInputSchema.parse({ ...input, knowledgeBaseId });
-      return request<MemberRecord[]>({ method: 'PATCH', path: `${organizationPathPrefix}/${parsed.knowledgeBaseId}/members`, body: { userIds: parsed.userIds, role: parsed.role } });
-    },
-    removeMember(knowledgeBaseId: string, userId: string) {
-      const scope = requireUuid(knowledgeBaseId, 'knowledgeBaseId');
-      const target = requireUuid(userId, 'userId');
-      return request<RemovedResult>({
-        method: 'DELETE',
-        path: `${organizationPathPrefix}/${scope}/members/${target}`,
-        body: {},
-      });
-    },
-
-  };
-}
-
-export type OrganizationClient = ReturnType<typeof createOrganizationClient>;
-
-/** Browser binding: the same origin resolver as the tRPC transport; cookies are the credential. */
-export const organizationClient: OrganizationClient = createOrganizationClient({
-  origin: async () => (await getFobApiOrigin()).origin,
-  fetchImpl: authenticatedFetch,
-});

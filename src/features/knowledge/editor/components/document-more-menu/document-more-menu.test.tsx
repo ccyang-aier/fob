@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, mock, test } from 'bun:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppAlertProvider } from '@/components/app-alert-provider';
 import { createDomEnvironment } from '@/test/dom-environment';
 import { act, useState } from 'react';
@@ -13,6 +14,9 @@ let deletes = 0;
 
 beforeAll(async () => {
   environment = createDomEnvironment();
+  mock.module('@/features/knowledge/data/knowledge-base-resources', () => ({
+    useKnowledgeBaseResources: () => ({ principal: 'guest' }),
+  }));
   const { DocumentAppearanceProvider } = await import('../document-appearance');
   const { DocumentMoreMenu } = await import('./index');
   function MenuHarness() {
@@ -28,7 +32,8 @@ beforeAll(async () => {
             setStarred(star);
           }}
           actions={{
-            target: { knowledgeBaseId: 'k', pageId: 'p', source: 'local' },
+            target: { knowledgeBaseId: 'k', pageId: 'p', source: 'server' },
+            canReplaceContent: true,
             onComments: () => {
               comments++;
             },
@@ -49,9 +54,11 @@ beforeAll(async () => {
   root = createRoot(host);
   await act(async () => {
     root.render(
-      <AppAlertProvider>
-        <MenuHarness />
-      </AppAlertProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <AppAlertProvider>
+          <MenuHarness />
+        </AppAlertProvider>
+      </QueryClientProvider>,
     );
   });
 });
@@ -92,13 +99,12 @@ describe('document menu rendered interaction', () => {
       '收藏',
       '订阅',
       '权限',
-      '模板化',
       '评论',
       '动态',
       '导出',
       '打印',
       '删除',
-      '导入',
+      '替换正文',
       '移动',
       '固定',
       '在拆分视图打开',
@@ -107,6 +113,7 @@ describe('document menu rendered interaction', () => {
       expect(document.querySelector('[role="menu"]')!.textContent).toContain(text);
     expect(document.querySelector('[role="toolbar"]')).toBeNull();
     expect(document.querySelector('[role="menu"]')!.textContent).not.toContain('历史版本');
+    expect(document.querySelector('[role="menu"]')!.textContent).not.toContain('模板化');
     expect(item('收藏').hasAttribute('data-disabled')).toBe(false);
     const permission = Array.from(document.querySelectorAll('[role="menuitem"]')).find((element) =>
       element.textContent?.startsWith('权限'),
@@ -114,6 +121,7 @@ describe('document menu rendered interaction', () => {
     expect(permission.hasAttribute('data-disabled')).toBe(false);
   });
   test('copy submenu includes four formats and disables unloaded content', async () => {
+    await open();
     await key(item('复制'), 'ArrowRight');
     expect(item('复制为链接').hasAttribute('data-disabled')).toBe(false);
     for (const label of ['复制为文本', '复制为 Markdown', '复制为 HTML'])
@@ -180,6 +188,7 @@ describe('document menu rendered interaction', () => {
     expect(item('取消收藏')).not.toBeUndefined();
   });
   test('comments and history invoke the resource callbacks', async () => {
+    await open();
     await act(async () => item('评论').dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(comments).toBe(1);
     await open();

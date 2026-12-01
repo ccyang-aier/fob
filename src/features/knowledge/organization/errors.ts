@@ -20,9 +20,7 @@ export type OrganizationErrorCode =
   | 'TEAMSPACE_NOT_FOUND'
   | 'TEAMSPACE_NOT_EMPTY'
   | 'TEAMSPACE_CYCLE'
-  | 'LAST_OWNER'
   | 'CONFLICT'
-  | 'INVITATION_INVALID'
   // Request-envelope codes emitted by the route middleware.
   | 'INVALID_ORIGIN'
   | 'INVALID_CONTENT_TYPE'
@@ -44,9 +42,7 @@ export function organizationErrorText(locale?: Locale): Record<OrganizationError
     TEAMSPACE_NOT_FOUND: knowledgeT('folderNotFoundOrHasBeenDeleted'),
     TEAMSPACE_NOT_EMPTY: knowledgeT('removeAllPagesBeforeDeletingThisFolder'),
     TEAMSPACE_CYCLE: knowledgeT('folderCycle'),
-    LAST_OWNER: knowledgeT('aKnowledgeBaseMustHaveAtLeastOne'),
     CONFLICT: knowledgeT('thisActionConflictsWithTheCurrentStateRefresh'),
-    INVITATION_INVALID: knowledgeT('invitationIsNoLongerValid'),
     INVALID_ORIGIN: knowledgeT('requestOriginIsNotTrusted'),
     INVALID_CONTENT_TYPE: knowledgeT('invalidRequestFormat'),
     PAYLOAD_TOO_LARGE: knowledgeT('requestExceedsTheSizeLimit'),
@@ -66,9 +62,7 @@ const serverCodes = new Set<string>([
   'TEAMSPACE_NOT_FOUND',
   'TEAMSPACE_NOT_EMPTY',
   'TEAMSPACE_CYCLE',
-  'LAST_OWNER',
   'CONFLICT',
-  'INVITATION_INVALID',
   'INVALID_ORIGIN',
   'INVALID_CONTENT_TYPE',
   'PAYLOAD_TOO_LARGE',

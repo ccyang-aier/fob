@@ -17,7 +17,7 @@ export function PdfNodeView(props: NodeViewProps & { context: EditorBlockContext
   const [url, setUrl] = useState(''), [invalid, setInvalid] = useState(false);
   const source = String(props.node.attrs.src || '');
   return <>
-    <MediaBlockView {...props} kind="pdf" localKnowledgeBaseId={props.context.localKnowledgeBaseId} knowledgeBaseId={props.context.scope?.knowledgeBaseId ?? props.context.knowledgeBaseId} renderPreview={resolved => <InlinePdfView key={source} url={resolved.url} title={String(props.node.attrs.title || resolved.name || 'PDF')} height={Number(props.node.attrs.height || 520)} />}>
+    <MediaBlockView {...props} kind="pdf" knowledgeBaseId={props.context.scope?.knowledgeBaseId ?? props.context.knowledgeBaseId} renderPreview={resolved => <InlinePdfView key={source} url={resolved.url} title={String(props.node.attrs.title || resolved.name || 'PDF')} height={Number(props.node.attrs.height || 520)} />}>
       {source && props.editor.isEditable && <BlockResize height={Number(props.node.attrs.height || 520)} onChange={height => props.updateAttributes({ height })} />}
       {!source && props.editor.isEditable && <form className={styles.form} data-document-export-omit onSubmit={event => { event.preventDefault(); const safe = richContentUrl(url); if (!safe) { setInvalid(true); return; } props.updateAttributes({ src: safe, title: new URL(safe).pathname.split('/').at(-1) || 'PDF', mime: 'application/pdf' }); }}>
         <input type="url" aria-label={t('pdfUrl')} placeholder="https://…/document.pdf" value={url} onChange={event => setUrl(event.target.value)} required />

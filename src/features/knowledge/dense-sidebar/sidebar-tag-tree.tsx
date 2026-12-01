@@ -37,6 +37,7 @@ export function SidebarTagTreeNode({
   onSelectDocument,
   onTagAction,
   onDocumentAction,
+  canEditDocuments,
 }: {
   tag: TagSummary;
   documents: SidebarDocumentSummary[];
@@ -46,6 +47,7 @@ export function SidebarTagTreeNode({
   onToggle: (tagId: string) => void;
   onSelectDocument: (documentId: string) => void;
   onTagAction: (tagId: string, action: SidebarTagAction) => void;
+  canEditDocuments: boolean;
   onDocumentAction: (documentId: string, action: DocumentAction) => void;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
@@ -167,6 +169,7 @@ export function SidebarTagTreeNode({
                 <SidebarDocumentActions
                   documentId={document.id}
                   starred={document.starred}
+                  canEdit={canEditDocuments}
                   onAction={onDocumentAction}
                 />
               </div>

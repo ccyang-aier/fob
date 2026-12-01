@@ -20,8 +20,8 @@ describe('editorClientBoundary', () => {
   });
 
   test('the boundary module lazy-imports the container and stays chunk-clean', () => {
-    const source = readFileSync(pathOf('./editor-boundary.tsx'), 'utf8');
-    expect(source).toContain("import('./page-editor')");
+    const source = readFileSync(pathOf('./reader-boundary.tsx'), 'utf8');
+    expect(source).toContain("import('./page-reader')");
     expect(source).toContain('ssr: editorClientBoundary().ssr');
     // Any direct editor-runtime import here would defeat the lazy boundary.
     expect(/from\s+['"]@tiptap\//.test(source)).toBe(false);
@@ -41,10 +41,10 @@ describe('editorClientBoundary', () => {
         }
         if (!/\.(ts|tsx)$/.test(entry) || entry.endsWith('.d.ts')) continue;
         const content = readFileSync(path, 'utf8');
-        // The sanctioned entry is the index module (the boundary itself);
+        // The sanctioned entry is the dynamic boundary;
         // deep imports of the container or the surface would load the whole
         // editor runtime eagerly.
-        if (/['"].*(?:\/editor\/page-editor|\/editor\/editor-surface)['"]/.test(content))
+        if (/['"].*(?:\/editor\/page-reader|\/editor\/document-reader)['"]/.test(content))
           offenders.push(path);
       }
     };

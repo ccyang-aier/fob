@@ -1,6 +1,6 @@
 # 主文档版本切换与左侧互动验收
 
-设计：[文档协作、分享与洞察](../../docs/document-collaboration.md)。
+设计：[当前文档阅读、分享与互动](../../docs/document-reading.md)。
 
 ## 用户要求与实现
 

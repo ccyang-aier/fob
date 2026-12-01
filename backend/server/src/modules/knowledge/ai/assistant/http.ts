@@ -47,10 +47,6 @@ export function createAssistantRoutes(deps: { authenticator: KnowledgeRequestAut
   app.get(`${base}/conversations/:id`, async context => context.json(await service.conversations.get(context.get('knowledge'), id(context.req.param('id')))));
   app.delete(`${base}/conversations/:id`, async context => { const actor = context.get('knowledge'), target = id(context.req.param('id')); await service.cancel(actor, target); await service.conversations.remove(actor, target); return context.json({ removed: true }); });
   app.post(`${base}/conversations/:id/cancel`, async context => { await service.cancel(context.get('knowledge'), id(context.req.param('id'))); return context.json({ cancelled: true }); });
-  app.post(`${base}/conversations/:id/apply`, async context => {
-    const input = z.strictObject({ turnId: entityIdSchema, pageId: entityIdSchema }).parse(await context.req.json());
-    return context.json(await service.apply(await deps.authenticator.refresh(context.get('knowledge'), ['read', 'write']), id(context.req.param('id')), input.turnId, input.pageId));
-  });
   app.post(`${base}/ask`, async context => {
     const body = await context.req.json(), actor = context.get('knowledge');
     context.header('Content-Type', 'application/x-ndjson'); context.header('X-Accel-Buffering', 'no');

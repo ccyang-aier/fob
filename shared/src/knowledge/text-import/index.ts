@@ -1,6 +1,6 @@
 import { createMarkdownPipeline } from '../markdown';
 import { knowledgeSchema } from '../schema';
-import { materializeKnowledgeTemplateDocument } from '../templates/materialize';
+import { normalizeImportedDocument } from './normalize-document';
 
 export const MAX_TEXT_IMPORT_BYTES = 1024 * 1024;
 export type TextDocumentFormat = 'text' | 'markdown';
@@ -20,5 +20,5 @@ export function parseTextDocument(source: string, format: TextDocumentFormat) {
   const document = format === 'markdown' ? createMarkdownPipeline().parse(text) : knowledgeSchema.node('doc', null,
     text.split('\n').map(line => knowledgeSchema.node('paragraph', null, line ? [knowledgeSchema.text(line)] : undefined)));
   document.check();
-  return knowledgeSchema.nodeFromJSON(materializeKnowledgeTemplateDocument(document.toJSON()));
+  return knowledgeSchema.nodeFromJSON(normalizeImportedDocument(document.toJSON()));
 }

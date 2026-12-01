@@ -11,14 +11,15 @@ const base = {
 };
 
 test('roles and role-specific requirements are explicit, without an unauthenticated fallback', () => {
-  assert.deepEqual(readFobServiceConfig(base).roles, ['api', 'collab', 'worker', 'mcp']);
+  assert.deepEqual(readFobServiceConfig(base).roles, ['api', 'worker', 'mcp']);
   assert.deepEqual(readFobServiceConfig({ ...base, ROLE: 'mcp', REDIS_URL: undefined, S3_ENDPOINT: undefined }).roles, ['mcp']);
-  assert.deepEqual(readFobServiceConfig({ ...base, ROLE: 'api,collab', MEDIA_WORKER_URL: undefined }).roles, ['api', 'collab']);
-  assert.deepEqual(readFobServiceConfig({ ...base, ROLE: 'collab, collab,api' }).roles, ['collab', 'api']);
+  assert.deepEqual(readFobServiceConfig({ ...base, ROLE: 'api,collab,mcp', MEDIA_WORKER_URL: undefined }).roles, ['api', 'mcp']);
+  assert.deepEqual(readFobServiceConfig({ ...base, ROLE: 'api, api,mcp' }).roles, ['api', 'mcp']);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'api,shell' }), /ROLE/);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'all,api' }), /ROLE/);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: ',' }), /ROLE/);
-  assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'collab', REDIS_URL: undefined }), /REDIS_URL/);
+  assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'collab' }), /ROLE/);
+  assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'worker', REDIS_URL: undefined }), /REDIS_URL/);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'api', S3_ENDPOINT: undefined }), /S3_ENDPOINT/);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'worker', MEDIA_WORKER_URL: undefined }), /MEDIA_WORKER_URL/);
   assert.throws(() => readFobServiceConfig({ ...base, ROLE: 'worker', MEDIA_WORKER_TOKEN: undefined }), /MEDIA_WORKER_TOKEN/);
@@ -37,7 +38,7 @@ test('invalid endpoints, origins, and ports never echo secret values', () => {
 });
 
 test('unset optional Compose model fields do not require model credentials', () => {
-  const config = readFobServiceConfig({ ...base, ROLE: 'api,collab,mcp', KNOWLEDGE_AI_API_KEY: '',
+  const config = readFobServiceConfig({ ...base, ROLE: 'api,mcp', KNOWLEDGE_AI_API_KEY: '',
     KNOWLEDGE_AI_CHAT_BASE_URL: '', KNOWLEDGE_AI_MODEL: '', KNOWLEDGE_AI_VISION_MODEL: '',
     KNOWLEDGE_AI_EMBED_MODEL: '', KNOWLEDGE_AI_EMBED_DIMENSIONS: '', KNOWLEDGE_AI_OLLAMA_ENDPOINT: '' });
   assert.equal(config.models.apiKey, undefined);
@@ -52,11 +53,11 @@ test('combined roles stop in reverse order exactly once and abort shared work', 
     actions.push(`start:${name}`);
     return { health: async () => ({ status: 'ready' }), close: async () => { actions.push(`close:${name}`); } };
   };
-  const runtime = await startFobRoles(readFobServiceConfig(base), { api: factory('api'), collab: factory('collab'), worker: factory('worker'), mcp: factory('mcp') });
+  const runtime = await startFobRoles(readFobServiceConfig(base), { api: factory('api'), worker: factory('worker'), mcp: factory('mcp') });
   assert.equal((await runtime.health()).status, 'ready');
   await Promise.all([runtime.close(), runtime.close()]);
   assert.equal(signal?.aborted, true);
-  assert.deepEqual(actions.slice(4), ['close:mcp', 'close:worker', 'close:collab', 'close:api']);
+  assert.deepEqual(actions.slice(3), ['close:mcp', 'close:worker', 'close:api']);
   assert.equal((await runtime.health()).status, 'stopped');
 });
 
@@ -66,7 +67,7 @@ test('startup failure releases started roles, and missing factories do not parti
   const ready: RoleFactory = async () => { started++; return { health: async () => ({ status: 'ready' }), close: async () => { closed++; } }; };
   await assert.rejects(() => startFobRoles(config, { api: ready }), /not registered/);
   assert.equal(started, 0);
-  await assert.rejects(() => startFobRoles(config, { api: ready, collab: async () => { throw new Error('connection refused'); }, worker: ready, mcp: ready }), /connection refused/);
+  await assert.rejects(() => startFobRoles(config, { api: ready, worker: async () => { throw new Error('connection refused'); }, mcp: ready }), /connection refused/);
   assert.equal(started, 1);
   assert.equal(closed, 1);
 });

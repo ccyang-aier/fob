@@ -1,6 +1,6 @@
 # 文档协作、分享与洞察验收
 
-设计：[document-collaboration.md](../../docs/document-collaboration.md)。范围为用户提供的五张 Outline 参考图对应的在线成员、分享、权限、历史及统计。
+设计：[当前文档阅读与互动](../../docs/document-reading.md)。范围为用户提供的五张 Outline 参考图对应的在线成员、分享、权限、历史及统计。
 
 ## 已实现
 

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { createOrganizationClient } from '@/features/knowledge/organization/client';
 import { createKnowledgeCatalogClient } from '../data/knowledge-catalog-client';
 import type { OrganizationClientDeps } from '@/features/knowledge/organization/client';
 import {
@@ -18,7 +17,6 @@ const ORIGIN = 'http://127.0.0.1:8710';
 const parentFolderId = '50000000-0000-4000-8000-000000000005';
 const BASE = `${ORIGIN}/api/knowledge-bases`;
 const ws = '10000000-0000-4000-8000-000000000001';
-const otherUser = '20000000-0000-4000-8000-000000000002';
 const teamspaceId = '40000000-0000-4000-8000-000000000004';
 const cursor = '50000000-0000-4000-8000-000000000005';
 
@@ -53,7 +51,7 @@ function clientWith(impl: typeof fetch) {
     origin: async () => ORIGIN,
     fetchImpl: impl as typeof fetch,
   };
-  return { ...createOrganizationClient(deps), ...createKnowledgeCatalogClient(deps) };
+  return createKnowledgeCatalogClient(deps);
 }
 
 function lastCall(calls: Recorded[]): Recorded {
@@ -81,8 +79,6 @@ describe('route contract', () => {
     expect(lastCall(calls).body).toBe(undefined);
     expect(lastCall(calls).contentType).toBe(undefined);
 
-    await client.listMembers(ws, {});
-    expect(lastCall(calls).url).toBe(`${BASE}/${ws}/members`);
     await client.listTeamspaces(ws, {});
     expect(lastCall(calls).url).toBe(`${BASE}/${ws}/teamspaces`);
   });
@@ -114,27 +110,9 @@ describe('route contract', () => {
     await expectInvalidInput(() => client.updateKnowledgeBase(ws, { name: ' ' }));
   });
 
-  test('member role change PATCHes the member path with the role body', async () => {
-    const { calls, impl } = recordingFetch(200, {
-      knowledgeBaseId: ws,
-      userId: otherUser,
-      role: 'admin',
-    });
-    await clientWith(impl as unknown as typeof fetch).changeMemberRole(ws, {
-      userId: otherUser,
-      role: 'admin',
-    });
-    const call = lastCall(calls);
-    expect(call.method).toBe('PATCH');
-    expect(call.url).toBe(`${BASE}/${ws}/members/${otherUser}`);
-    expect(call.body).toBe(JSON.stringify({ role: 'admin' }));
-  });
-
   test('DELETE requests carry an empty JSON body — the middleware rejects bodyless writes', async () => {
     const { calls, impl } = recordingFetch(200, { removed: true });
     const client = clientWith(impl as unknown as typeof fetch);
-    await client.removeMember(ws, otherUser);
-    expect(lastCall(calls).url).toBe(`${BASE}/${ws}/members/${otherUser}`);
     await client.removeTeamspace(ws, teamspaceId);
     expect(lastCall(calls).url).toBe(`${BASE}/${ws}/teamspaces/${teamspaceId}`);
     for (const call of calls) {
@@ -191,8 +169,6 @@ describe('input validation fails before any request', () => {
   test('scope ids must be UUIDs', async () => {
     const { calls, impl } = recordingFetch(200, {});
     const client = clientWith(impl as unknown as typeof fetch);
-    await expectInvalidInput(() => client.listMembers('not-a-uuid', {}));
-    await expectInvalidInput(() => client.changeMemberRole(ws, { userId: 'nope', role: 'member' }));
     await expectInvalidInput(() => client.removeTeamspace(ws, 'nope'));
     expect(calls).toHaveLength(0);
   });
@@ -212,9 +188,6 @@ describe('input validation fails before any request', () => {
     await expectInvalidInput(() => client.updateTeamspace(ws, teamspaceId, {}));
     await expectInvalidInput(() =>
       client.createTeamspace(ws, { name: 'x', defaultAccess: 'root' as never }),
-    );
-    await expectInvalidInput(() =>
-      client.changeMemberRole(ws, { userId: otherUser, role: 'superuser' as never }),
     );
     expect(calls).toHaveLength(0);
   });
@@ -241,8 +214,6 @@ describe('error normalization', () => {
     const notEmpty = await errorOf(409, { code: 'TEAMSPACE_NOT_EMPTY', message: 'pages remain' });
     expect((notEmpty as { code: string }).code).toBe('TEAMSPACE_NOT_EMPTY');
 
-    const lastOwner = await errorOf(409, { code: 'LAST_OWNER', message: 'last owner' });
-    expect((lastOwner as { code: string }).code).toBe('LAST_OWNER');
   });
 
   test('unknown codes and unparseable bodies degrade to ORGANIZATION_UNAVAILABLE', async () => {

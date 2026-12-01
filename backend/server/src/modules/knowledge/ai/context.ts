@@ -1,6 +1,5 @@
 import { and, eq, or } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import * as Y from 'yjs';
 import {
   blockIdSchema,
   contextHistoryMessageSchema,
@@ -27,11 +26,10 @@ import { withKnowledgeBase } from '../../../platform/database/resources/transact
 import type { ResourceTransaction } from '../../../platform/database/resources/transaction';
 import { authorizePageAccess, expandRequestPrincipals } from '../permissions/authorization';
 import { indexedBlockAccessCondition } from '../permissions/queries';
-import { PAGE_BODY_FRAGMENT } from '../search/backlinks';
+import { yStateToProseMirrorDoc } from '../import-export/y-encoding';
 
 const pipeline = createMarkdownPipeline();
 type KnowledgeNode = ReturnType<(typeof pipeline.schema)['node']>;
-type KnowledgeMark = ReturnType<(typeof pipeline.schema)['mark']>;
 
 /** 与 H04 检索入口同一查询约束；超出即调用方错误。 */
 const MAX_QUERY_LENGTH = 200;
@@ -47,47 +45,6 @@ const blockAnchor = /\s*\{#b:[A-Za-z0-9_-]+\}/g;
 const utf8Bytes = (value: string) => Buffer.byteLength(value, 'utf8');
 
 /**
- * y-prosemirror 存储编码的忠实只读解码（与 H01 索引器同一约定，但不执行 E02 修复：
- * 组装与校验绝不写回权威状态）。未注册节点类型等损坏正文抛错，由调用方按 fail
- * closed 处理。
- */
-function decodeYNodes(text: Y.XmlText): KnowledgeNode[] {
-  const nodes: KnowledgeNode[] = [];
-  for (const run of text.toDelta()) {
-    if (typeof run.insert !== 'string' || !run.insert) continue;
-    const marks: KnowledgeMark[] = [];
-    for (const [name, value] of Object.entries(run.attributes ?? {})) {
-      if (name === 'ychange') continue;
-      marks.push(pipeline.schema.mark(/^(.*)--[a-zA-Z0-9+/=]{8}$/.exec(name)?.[1] ?? name, value as Record<string, unknown>));
-    }
-    nodes.push(pipeline.schema.text(run.insert, marks));
-  }
-  return nodes;
-}
-
-function decodeYElement(element: Y.XmlElement): KnowledgeNode {
-  const type = pipeline.schema.nodes[element.nodeName];
-  if (!type) throw new Error(`Page body contains an unregistered node type: ${element.nodeName}`);
-  const children: KnowledgeNode[] = [];
-  for (const child of element.toArray()) {
-    if (child instanceof Y.XmlElement) children.push(decodeYElement(child));
-    else if (child instanceof Y.XmlText) children.push(...decodeYNodes(child));
-    else throw new Error('Page body contains an unsupported Yjs hook');
-  }
-  return type.createChecked(element.getAttributes() as Record<string, unknown>, children);
-}
-
-function decodePageBody(document: Y.Doc): KnowledgeNode | null {
-  const children: KnowledgeNode[] = [];
-  for (const child of document.getXmlFragment(PAGE_BODY_FRAGMENT).toArray()) {
-    if (child instanceof Y.XmlElement) children.push(decodeYElement(child));
-    else if (child instanceof Y.XmlText) children.push(...decodeYNodes(child));
-    else throw new Error('Page body contains an unsupported Yjs hook');
-  }
-  return children.length ? pipeline.schema.topNodeType.createChecked(null, children) : null;
-}
-
-/**
  * 以 doc_state 为唯一权威解码正文并构建 M02 AI 方言上下文。无 doc_state（正文
  * 从未持久化或页面已删）返回 null；解码或锚点校验失败同样返回 null——读取路径对
  * 损坏正文 fail closed（留待 doc.changed 消费者修复），不阻塞其余分段。
@@ -97,9 +54,7 @@ async function loadPageAiContext(db: ResourceTransaction, scope: { knowledgeBase
     .where(and(eq(docState.knowledgeBaseId, scope.knowledgeBaseId), eq(docState.pageId, scope.pageId)));
   if (!stored) return null;
   try {
-    const document = new Y.Doc();
-    Y.applyUpdate(document, new Uint8Array(stored.state));
-    const model = decodePageBody(document);
+    const model = yStateToProseMirrorDoc(stored.state, pipeline.schema);
     return model ? { document: model, context: pipeline.createAiContext(model) } : null;
   } catch {
     return null;

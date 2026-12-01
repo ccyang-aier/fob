@@ -117,7 +117,7 @@ async function init() {
   const host = await endpointHost();
   localEnv = {
     KNOWLEDGE_WSL_DISTRO: wslDistro(),
-    ROLE: 'api,collab,mcp',
+    ROLE: 'api,mcp',
     FOB_WEB_PORT: '3001',
     FOB_SERVICE_PORT: '8721',
     BETTER_AUTH_URL: 'http://127.0.0.1:8721',

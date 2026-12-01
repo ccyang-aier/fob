@@ -1,6 +1,3 @@
-import { createKnowledgeOrganizationRoutes } from '../organization/membership-http';
-import { createKnowledgeOrganizationService } from '../organization/membership-service';
-import type { KnowledgeOrganizationService } from '../organization/membership-service';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { and, eq } from 'drizzle-orm';
@@ -17,6 +14,7 @@ import { createAuthTestServer, responseCookie, testPassword } from '../../../pla
 import { createKnowledgeRequestAuthenticator, createKnowledgeTokenService } from '../access';
 import type { KnowledgeRequestAuthenticator, KnowledgeTokenScope } from '../access';
 import type { FobAuth } from '../../../platform/identity/service';
+import type { MemberRole } from '@fob/shared/resources';
 import type { FobIdentity } from '../../../platform/identity/identity';
 
 type KnowledgeTokenService = ReturnType<typeof createKnowledgeTokenService>;
@@ -27,6 +25,7 @@ import type { RunningRole } from '../../../platform/runtime/lifecycle';
 import { initializeKnowledgeJobs } from '../workers/initialize';
 import { startKnowledgeWorker } from '../workers/runner';
 import type { KnowledgeConsumer, KnowledgeWorkerDiagnostic } from '../workers/types';
+import { lockPermissionKnowledgeBase } from './locking';
 import { expandPrincipals } from './effective';
 import { teamspacePermissionInvalidator } from './fence';
 import { withAuthorizedPageTreeMutation } from './mutations';
@@ -56,7 +55,7 @@ export type PermissionsFixtureMount = (app: Hono, context: { auth: FobAuth; pool
 
 export async function createPermissionsFixture(options: { mount?: PermissionsFixtureMount } = {}) {
   let pool!: Pool;
-  let organization!: KnowledgeOrganizationService & KnowledgeCatalogService;
+  let organization!: KnowledgeCatalogService;
   let authenticator!: KnowledgeRequestAuthenticator;
   let tokens!: KnowledgeTokenService;
   const errors: Error[] = [];
@@ -65,8 +64,7 @@ export async function createPermissionsFixture(options: { mount?: PermissionsFix
     pool.on('error', (error) => errors.push(error));
     authenticator = createKnowledgeRequestAuthenticator({ auth, pool });
     tokens = createKnowledgeTokenService({ auth, pool });
-    organization = { ...createKnowledgeOrganizationService(pool), ...createKnowledgeCatalogService(pool, { permissions: teamspacePermissionInvalidator }) };
-    app.route('/', createKnowledgeOrganizationRoutes(auth, organization));
+    organization = createKnowledgeCatalogService(pool, { permissions: teamspacePermissionInvalidator });
     app.route('/', createKnowledgeCatalogRoutes(auth, organization));
     app.route('/', createKnowledgeApiRoutes({ auth, pool }));
     options.mount?.(app, { auth, pool, authenticator });
@@ -90,8 +88,8 @@ export async function createPermissionsFixture(options: { mount?: PermissionsFix
   const beta = await organization.createKnowledgeBase(foreign.identity, { name: 'Beta' });
   const alphaKnowledgeBase = alpha;
   const betaKnowledgeBase = beta;
-  const invitation = await organization.createInvitation(owner.identity, { knowledgeBaseId: alpha.id, email: reader.identity.email, role: 'member' });
-  await organization.acceptInvitation(reader.identity, { knowledgeBaseId: alpha.id, invitationId: invitation.invitation.id, token: invitation.token });
+  const setMembership = (knowledgeBaseId: string, userId: string, role: MemberRole | null) => setTestMembership(pool, knowledgeBaseId, userId, role);
+  await setMembership(alpha.id, reader.identity.userId, 'member');
 
   async function jobs() {
     return (await admin.query<{ id: string; task: string; attempts: number; last_error: string | null }>(
@@ -176,7 +174,7 @@ export async function createPermissionsFixture(options: { mount?: PermissionsFix
       await admin.query('DELETE FROM resources.group_member WHERE knowledge_base_id=$1 AND group_id=$2 AND user_id=$3', [input.knowledgeBaseId, input.groupId, input.userId]);
     },
   };
-  return { server, admin, pool, authenticator, owner, foreign, reader, alpha, beta, alphaKnowledgeBase, betaKnowledgeBase, organization, legacyGroups, errors,
+  return { server, admin, pool, authenticator, owner, foreign, reader, alpha, beta, alphaKnowledgeBase, betaKnowledgeBase, organization, setMembership, legacyGroups, errors,
     async createToken(actor: PermissionTestActor, scopes: KnowledgeTokenScope[], knowledgeBaseId = alpha.id) {
       const created = await tokens.create(new Request(`${server.origin}/test-token-setup`, { method: 'POST', headers: { origin: server.webOrigin, cookie: actor.cookie } }),
         { knowledgeBaseId, name: 'Collaboration test', scopes, expiresAt: null });
@@ -192,3 +190,16 @@ export async function createPermissionsFixture(options: { mount?: PermissionsFix
 }
 
 export type PermissionsFixture = Awaited<ReturnType<typeof createPermissionsFixture>>;
+
+/** Setup for ACL integration tests. Membership provisioning is outside the HTTP API. */
+export async function setTestMembership(pool: Pool, knowledgeBaseId: string, userId: string, role: MemberRole | null) {
+  await withKnowledgeBase(pool, knowledgeBaseId, async (db) => {
+    await lockPermissionKnowledgeBase(db, knowledgeBaseId);
+    if (role === null) {
+      await db.delete(member).where(and(eq(member.knowledgeBaseId, knowledgeBaseId), eq(member.userId, userId)));
+      return;
+    }
+    await db.insert(member).values({ knowledgeBaseId, userId, role })
+      .onConflictDoUpdate({ target: [member.knowledgeBaseId, member.userId], set: { role } });
+  });
+}

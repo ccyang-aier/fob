@@ -8,7 +8,7 @@ afterAll(async () => { await browser.happyDOM.abort(); });
 
 test('a document selection replaces a stale deep target while preserving the knowledge workspace and independent tab', () => {
   const length = browser.history.length;
-  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'new-document', source: 'local' });
+  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'new-document', source: 'server' });
   const query = new URL(browser.location.href).searchParams;
   expect(query.has('project')).toBe(false);
   expect(query.get('tab')).toBe('tab:2');
@@ -27,14 +27,14 @@ test('returning to a list consumes the old linked document and emits the sole dr
   expect(query.get('tab')).toBe('tab:2');
   expect(query.has('document')).toBe(false);
   expect(query.get('knowledgeBase')).toBe('new-base');
-  expect(query.get('source')).toBe('local');
+  expect(query.get('source')).toBe('server');
   expect(actions).toBe(1);
 });
 
-test('an external document open uses the owning knowledge tab even while templates is selected', () => {
-  browser.history.replaceState({}, '', '?view=templates&tab=tab%3A8&knowledgeBase=new-base&source=local');
-  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'created', source: 'local' }, '?tab=tab%3A2');
+test('an external document open uses the owning knowledge tab even while settings is selected', () => {
+  browser.history.replaceState({}, '', '?view=settings&tab=tab%3A8&knowledgeBase=new-base&source=server');
+  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'created', source: 'server' }, '?tab=tab%3A2');
   expect(new URL(browser.location.href).searchParams.get('tab')).toBe('tab:2');
-  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'primary', source: 'local' }, '');
+  updateDocumentNavigation({ knowledgeBaseId: 'new-base', pageId: 'primary', source: 'server' }, '');
   expect(new URL(browser.location.href).searchParams.has('tab')).toBe(false);
 });

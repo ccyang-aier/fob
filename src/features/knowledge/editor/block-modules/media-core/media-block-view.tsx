@@ -16,7 +16,6 @@ import {
 } from '@/components/icons';
 import type { NodeViewProps } from '@tiptap/react';
 import { NodeViewWrapper, useEditorState } from '@tiptap/react';
-import { saveLocalAsset } from '../../../assets/local-assets';
 import { useResolvedMedia, type ResolvedMedia } from './use-resolved-media';
 export type { ResolvedMedia } from './use-resolved-media';
 import { useAssetUploads } from '../../../assets/use-asset-uploads';
@@ -52,7 +51,6 @@ const ACCEPT: Record<MediaKind, string> = {
 
 export function MediaBlockView({
   kind,
-  localKnowledgeBaseId,
   knowledgeBaseId,
   renderPreview,
   actions: Actions,
@@ -60,7 +58,6 @@ export function MediaBlockView({
   ...props
 }: NodeViewProps & {
   kind: MediaKind;
-  localKnowledgeBaseId?: string;
   knowledgeBaseId?: string;
   renderPreview: (source: ResolvedMedia) => ReactNode;
   actions?: ComponentType<MediaBlockActionsProps>;
@@ -71,14 +68,13 @@ export function MediaBlockView({
   const { node, editor, updateAttributes, HTMLAttributes } = props;
   const editable = useEditorState({ editor, selector: ({ editor }) => editor.isEditable });
   const [error, setError] = useUiMessage(knowledgeMessages, null);
-  const [progress, setProgress] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const pickFile = useCallback(() => {
     if (!editor.isDestroyed && editor.isEditable) inputRef.current?.click();
   }, [editor]);
   const source = String(node.attrs.src ?? '');
-  const resolved = useResolvedMedia(source, localKnowledgeBaseId, knowledgeBaseId);
+  const resolved = useResolvedMedia(source, knowledgeBaseId);
   const uploaded = useCallback(
     (asset: { hash: string; name: string; mime: string; size: number }) => {
       updateAttributes({
@@ -97,7 +93,7 @@ export function MediaBlockView({
   const importFile = useCallback(
     async (file: File) => {
       if (editor.isDestroyed || !editor.isEditable) return;
-      if (!localKnowledgeBaseId && !knowledgeBaseId) {
+      if (!knowledgeBaseId) {
         setError({ key: 'documentIsNotConnectedToAssetStorage' });
         return;
       }
@@ -113,29 +109,9 @@ export function MediaBlockView({
         return;
       }
       setError(null);
-      if (knowledgeBaseId && !localKnowledgeBaseId) {
-        addFiles([file]);
-        return;
-      }
-      setProgress(0);
-      try {
-        const stored = await saveLocalAsset(localKnowledgeBaseId!, file, (ratio) =>
-          setProgress(ratio),
-        );
-        updateAttributes({
-          src: stored,
-          title: file.name,
-          mime: file.type || null,
-          size: file.size,
-          ...(kind === 'image' ? { alt: file.name } : {}),
-        });
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : { key: 'unableToSaveFile' });
-      } finally {
-        setProgress(null);
-      }
+      addFiles([file]);
     },
-    [editor, localKnowledgeBaseId, knowledgeBaseId, kind, updateAttributes, addFiles, setError],
+    [editor, knowledgeBaseId, kind, addFiles, setError],
   );
   useEffect(() => {
     const file = takeInsertedMedia(String(node.attrs.blockId));
@@ -145,11 +121,10 @@ export function MediaBlockView({
       });
   }, [node.attrs.blockId, importFile]);
   const busy =
-    progress !== null ||
     !!(latestUpload && !['done', 'error', 'canceled'].includes(latestUpload.phase));
   const title = String(node.attrs.title || resolved.value?.name || LABELS(locale)[kind]);
   const caption = String(node.attrs.caption || '');
-  const percentage = Math.round((progress ?? latestUpload?.progress ?? 0) * 100);
+  const percentage = Math.round((latestUpload?.progress ?? 0) * 100);
   return (
     <NodeViewWrapper
       as="figure"

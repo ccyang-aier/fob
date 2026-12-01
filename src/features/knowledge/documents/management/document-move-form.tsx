@@ -8,9 +8,8 @@ import { useTranslation } from '@/lib/i18n';
 import { messages } from './document-management.messages';
 import styles from './document-management.module.css';
 
-export function DocumentMoveForm({ folders, server, onMove, onClose, onBusyChange }: {
+export function DocumentMoveForm({ folders, onMove, onClose, onBusyChange }: {
   folders: { id: string; name: string }[];
-  server: boolean;
   onMove: (id: string) => Promise<void>;
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
@@ -40,7 +39,7 @@ export function DocumentMoveForm({ folders, server, onMove, onClose, onBusyChang
       </label>)}
       {!visible.length && <p role="status" className={styles.hint}>{t(folders.length ? 'noMatches' : 'noFolders')}</p>}
     </div>
-    {server && <p className={styles.hint}>{t('permissions')}</p>}
+    <p className={styles.hint}>{t('permissions')}</p>
     {error && <div className={styles.error}><AppAlert tone="error" title={error} /></div>}
     <div className={styles.actions}>
       <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onClose}>{t('cancel')}</Button>

@@ -4,8 +4,6 @@ import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react
 import type { Editor, EditorEvents } from '@tiptap/react';
 import type { Transaction } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
-import { yUndoPluginKey } from 'y-prosemirror';
-import { BLOCK_EDITS_MAP, blockEditFingerprint, documentBlockContent, readBlockEdit } from '@fob/shared/knowledge/collaboration';
 import { ArrowLeft, ArrowsClockwise, CaretRight, Code, Copy, Info, LinkSimple, ListBullets, ListChecks, ListNumbers, Plus, Quotes, SelectionCheck, TextHOne, TextHTwo, TextHThree, TextHFour, TextT, Trash } from '@/components/icons';
 import { useAppAlert } from '@/components/app-alert-provider';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -46,7 +44,7 @@ const serverViewport = () => false;
 export function BlockMenu({ id, editor, target, anchor, handle, onClose }: {
   id: string; editor: Editor; target: MenuBlock | null; anchor: RefObject<HTMLSpanElement | null>; handle: RefObject<HTMLButtonElement | null>; onClose: () => void;
 }) {
-  const { t, locale } = useTranslation(blockDragMessages);
+  const { t } = useTranslation(blockDragMessages);
   const context = useBlockMenuContext();
   const { notify } = useAppAlert();
   const [, refresh] = useState(0);
@@ -61,26 +59,18 @@ export function BlockMenu({ id, editor, target, anchor, handle, onClose }: {
     };
     const transaction = ({ transaction }: EditorEvents['transaction']) => { if (transaction.docChanged || !editor.isEditable) update(); };
     editor.on('transaction', transaction);
-    const map = context?.document?.getMap(BLOCK_EDITS_MAP);
-    map?.observe(update);
-    return () => { editor.off('transaction', transaction); map?.unobserve(update); };
-  }, [editor, target, context?.document, onClose]);
+    return () => { editor.off('transaction', transaction); };
+  }, [editor, target, onClose]);
   const pos = target ? resolveMenuBlock(editor.state, target) : null;
   const node = pos === null ? null : editor.state.doc.nodeAt(pos);
   const table = node?.type.name === 'table';
   const tableSelection = table && pos !== null ? selectTableAxis(editor.state, pos, 'table', 0) : null;
   const tableState = tableSelection ? editor.state.apply(tableSelection) : editor.state;
   const active = node && pos !== null ? menuBlockFormat(node, editor.state.doc.resolve(pos).parent) : null;
-  const record = target ? readBlockEdit(context?.document?.getMap(BLOCK_EDITS_MAP).get(target.blockId) ?? context?.entries?.[target.blockId]) : null;
-  const currentContent = record && node && target ? context?.document ? documentBlockContent(context.document, target.blockId) : JSON.stringify(node.toJSON()) : null;
-  const edit = record && currentContent && record.fingerprint === blockEditFingerprint(currentContent) ? record : null;
   const act = (transaction: Transaction | null, insert = false) => {
     if (!editor.isEditable || !transaction) { notify('error', t('actionFailed')); onClose(); return; }
     onClose();
-    const manager = yUndoPluginKey.getState(editor.state)?.undoManager;
-    manager?.stopCapturing();
     editor.view.dispatch(closeHistory(transaction));
-    manager?.stopCapturing();
     editor.view.focus();
     if (insert) openBlockInsertMenu(editor.view, editor.state.selection.$from.before());
   };
@@ -145,8 +135,6 @@ export function BlockMenu({ id, editor, target, anchor, handle, onClose }: {
       {table && node ? <TableStyleMenuItems tableId={target.blockId} target="table" editor={editor} state={tableState}
         run={runTable} align={undefined} background={node.attrs.background} />
         : <DropdownMenuItem className={styles.menuItem} variant="destructive" onSelect={() => act(deleteMenuBlock(editor.state, target))}><Trash size={14} />{t('deleteBlock')}</DropdownMenuItem>}
-      <DropdownMenuSeparator className={styles.separator} />
-      <div className={styles.metadata}>{edit ? <><span>{t('lastEditedBy', { name: edit.actorId === 'local' ? t('you') : edit.actorName ?? t('unknownEditor') })}</span><time dateTime={edit.editedAt}>{new Intl.DateTimeFormat(locale === 'zh-CN' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(edit.editedAt))}</time></> : <span>{t('noEditRecord')}</span>}</div>
       </>}
     </DropdownMenuContent>}
   </DropdownMenu>;

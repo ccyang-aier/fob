@@ -13,9 +13,6 @@ import { flattenKnowledgeBaseList, useKnowledgeTeamspacesQuery } from '../data/c
 import { moveKnowledgePage, transferKnowledgePage } from '../data/pages-api';
 import { knowledgeQueryKeys } from '../data/query-keys';
 import { organizationQueryKeys } from '../organization/keys';
-import { useLocalLibrary } from '../local/use-local-library';
-import { getLocalFolderSession } from '../local/local-folder-session';
-import { moveLocalDocument } from '../local/local-document-operations';
 import { DocumentMoveForm } from './management/document-move-form';
 import { messages } from './management/document-management.messages';
 import styles from './management/document-management.module.css';
@@ -32,9 +29,7 @@ export function DocumentManagementDialog(props: Omit<ManagementProps, 'onBusyCha
   const [busy, setBusy] = useState(false);
   return <DocumentModal title={t(props.operation)} onClose={() => { if (!busy) props.onClose(); }}>
     <div className={styles.body}>
-      {props.target.source === 'server'
-        ? <ServerDocumentManagement {...props} onBusyChange={setBusy} />
-        : <LocalDocumentManagement {...props} onBusyChange={setBusy} />}
+      <ServerDocumentManagement {...props} onBusyChange={setBusy} />
     </div>
   </DocumentModal>;
 }
@@ -55,7 +50,7 @@ function ServerDocumentManagement({ target, onClose, onBusyChange }: ManagementP
   if (!page || !folder) return <AppAlert tone="error" title={t('missing')} />;
   return <DocumentMoveForm
     folders={folders.filter(item => item.id !== page.teamspaceId || page.parentId !== null)}
-    server onClose={onClose} onBusyChange={onBusyChange}
+    onClose={onClose} onBusyChange={onBusyChange}
     onMove={async id => {
       if (!folders.some(item => item.id === id)) throw new Error(t('missing'));
       if (id === page.teamspaceId) {
@@ -70,18 +65,4 @@ function ServerDocumentManagement({ target, onClose, onBusyChange }: ManagementP
       notify('success', t('moved'));
     }}
   />;
-}
-
-function LocalDocumentManagement({ target, onClose, onBusyChange }: ManagementProps) {
-  const { t } = useTranslation(messages), { notify } = useAppAlert();
-  const { library, store, error } = useLocalLibrary();
-  const document = library.documents.find(item => item.baseId === target.knowledgeBaseId && item.id === target.pageId && !item.deleted);
-  const folders = library.folders.filter(item => item.knowledgeBaseId === target.knowledgeBaseId);
-  if (error || !store || !document) return <AppAlert tone="error" title={t('missing')} />;
-  const destinations = [...folders, ...(document.folderId ? [{ id: 'unfiled', name: t('unfiled') }] : [])].filter(item => item.id !== document.folderId);
-  return <DocumentMoveForm folders={destinations} server={false} onClose={onClose} onBusyChange={onBusyChange} onMove={async id => {
-    moveLocalDocument(store, target, id === 'unfiled' ? undefined : id, t('missing'));
-    await getLocalFolderSession().flush(target.knowledgeBaseId);
-    notify('success', t('moved'));
-  }} />;
 }

@@ -24,10 +24,12 @@ export type DocumentAction =
 export function DocumentActionMenuContent({
   documentId,
   starred,
+  canEdit,
   onAction,
 }: {
   documentId: string;
   starred: boolean;
+  canEdit: boolean;
   onAction: (id: string, action: DocumentAction) => void;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
@@ -35,10 +37,12 @@ export function DocumentActionMenuContent({
   const { t } = useI18n();
   return (
     <DropdownMenuContent align="end" className={styles.documentMenu}>
-      <DropdownMenuItem onSelect={() => onAction(documentId, 'rename')}>
-        <PencilSimple />
-        {t('sidebar.rename')}
-      </DropdownMenuItem>
+      {canEdit && (
+        <DropdownMenuItem onSelect={() => onAction(documentId, 'rename')}>
+          <PencilSimple />
+          {t('sidebar.rename')}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem onSelect={() => onAction(documentId, 'share')}>
         <ShareNetwork />
         {knowledgeT('share')}
@@ -56,11 +60,15 @@ export function DocumentActionMenuContent({
         <FileDashed />
         {knowledgeT('toggleDraftFlag')}
       </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuItem variant="destructive" onSelect={() => onAction(documentId, 'trash')}>
-        <Trash />
-        {t('sidebar.moveToTrash')}
-      </DropdownMenuItem>
+      {canEdit && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => onAction(documentId, 'trash')}>
+            <Trash />
+            {t('sidebar.moveToTrash')}
+          </DropdownMenuItem>
+        </>
+      )}
     </DropdownMenuContent>
   );
 }

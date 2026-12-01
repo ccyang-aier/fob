@@ -52,6 +52,7 @@ export function SidebarProjectTreeNode({
   onSelectDocument,
   onProjectAction,
   onDocumentAction,
+  canEditDocuments,
 }: {
   node: SidebarProjectNode;
   depth: number;
@@ -63,6 +64,7 @@ export function SidebarProjectTreeNode({
   onSelectProject: (id: string) => void;
   onSelectDocument: (id: string) => void;
   onProjectAction: (id: string, action: SidebarProjectAction) => void;
+  canEditDocuments: boolean;
   onDocumentAction: (id: string, action: DocumentAction) => void;
 }) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
@@ -138,6 +140,7 @@ export function SidebarProjectTreeNode({
           <SidebarDocumentActions
             documentId={node.id}
             starred={Boolean(node.starred)}
+            canEdit={canEditDocuments}
             onAction={onDocumentAction}
           />
         ) : (
@@ -214,6 +217,7 @@ export function SidebarProjectTreeNode({
               onSelectProject={onSelectProject}
               onSelectDocument={onSelectDocument}
               onProjectAction={onProjectAction}
+              canEditDocuments={canEditDocuments}
               onDocumentAction={onDocumentAction}
             />
           ))}

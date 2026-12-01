@@ -25,11 +25,12 @@ function access(
 }
 
 describe('canEditTree (write gate)', () => {
-  test('needs a write credential without overriding explicit viewer or guest resource grants', () => {
+  test('requires a maintainer role with a write credential', () => {
     expect(canEditTree(access('owner', ['read', 'write']))).toBe(true);
-    expect(canEditTree(access('member', ['read', 'write']))).toBe(true);
-    expect(canEditTree(access('guest', ['read', 'write']))).toBe(true);
-    expect(canEditTree(access('viewer', ['read', 'write']))).toBe(true);
+    expect(canEditTree(access('admin', ['read', 'write']))).toBe(true);
+    expect(canEditTree(access('member', ['read', 'write']))).toBe(false);
+    expect(canEditTree(access('guest', ['read', 'write']))).toBe(false);
+    expect(canEditTree(access('viewer', ['read', 'write']))).toBe(false);
     expect(canEditTree(access('admin', ['read']))).toBe(false);
     expect(canEditTree(undefined)).toBe(false);
   });

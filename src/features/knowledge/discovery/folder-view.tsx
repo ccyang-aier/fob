@@ -30,9 +30,9 @@ import styles from './discovery.module.css';
 
 const OverviewEditor = dynamic(() => import('./folder-overview-editor').then(module => module.FolderOverviewEditor), { ssr: false });
 
-export function FolderView({ data, documents, tab, onTab, q, onSearch, onOpen, onCreate, onCreateFolder, childFolders = [], onOpenFolder, onUpdate, onPermissions, renderMenu, upload, source, more, loadingMore, onMore, actions, viewerId, overview, updating = false }: {
+export function FolderView({ data, documents, tab, onTab, q, onSearch, onOpen, onCreate, onCreateFolder, childFolders = [], onOpenFolder, onUpdate, onPermissions, renderMenu, upload, more, loadingMore, onMore, actions, viewerId, overview, updating = false }: {
   data: FolderOverview; documents: DiscoveryDocument[]; tab: FolderTab; onTab(value: FolderTab): void; q: string; onSearch(value: string): void; onOpen(id: string): void; onCreate(): void;
-  onUpdate(patch: Partial<FolderMetadata> & { name?: string }): Promise<void>; onPermissions?: () => void; renderMenu?: (id: string) => ReactNode; upload?: ReactNode; source: 'local' | 'server'; more?: boolean; loadingMore?: boolean; onMore?(): void;
+  onUpdate(patch: Partial<FolderMetadata> & { name?: string }): Promise<void>; onPermissions?: () => void; renderMenu?: (id: string) => ReactNode; upload?: ReactNode; more?: boolean; loadingMore?: boolean; onMore?(): void;
   actions?: FolderActions; viewerId?: string; updating?: boolean;
   onCreateFolder?(): void; childFolders?: readonly { id: string; name: string; icon?: string | null }[]; onOpenFolder?(id: string): void;
   overview?: { draftKey: string; context: EditorBlockContext; save(content: JSONContent, revision: number): Promise<number> };
@@ -107,15 +107,15 @@ export function FolderView({ data, documents, tab, onTab, q, onSearch, onOpen, o
           {canCreate && upload && <DropdownMenuItem onSelect={() => setModal('import')}><UploadSimple size={14} />{t('importAction')}</DropdownMenuItem>}
           {canManage && onCreateFolder && <DropdownMenuItem onSelect={onCreateFolder}><Folder size={14} />{t('createFolder')}</DropdownMenuItem>}
           {canManage && <><DropdownMenuItem onSelect={() => onTab('overview')}><PencilSimple size={14} />{t('edit')}</DropdownMenuItem><DropdownMenuItem onSelect={() => { setName(folder.name); setError(''); setModal('rename'); }}><PencilSimple size={14} />{t('rename')}</DropdownMenuItem>{onPermissions && <DropdownMenuItem onSelect={onPermissions}><ShieldCheck size={14} />{t('permissions')}</DropdownMenuItem>}
-            {source === 'server' && <DropdownMenuSeparator />}</>}
-          {source === 'server' && <FolderSubscriptionMenuItem folderId={folder.id} />}
+            <DropdownMenuSeparator /></>}
+          <FolderSubscriptionMenuItem folderId={folder.id} />
         </DropdownMenuContent></DropdownMenu>
       </div>
     </div>
     <div className={styles.folderFrame}><div className={styles.folderContent}>
       <header className={styles.folderHeader}>
         <div className={styles.folderTitle}><div className={styles.folderGlyph}>{canManage ? <PageIconPicker value={folder.metadata.icon} iconSize={34} toggleSelected fallbackIcon={<OutlineCollectionIcon name="collection" size={40} />} onChange={icon => onUpdate({ icon })} /> : folder.metadata.icon ? <PageIcon value={folder.metadata.icon} size={34} /> : <OutlineCollectionIcon name="collection" size={40} />}</div><h1>{folder.name}</h1></div>
-        <div className={styles.meta}><span>{source === 'local' ? <Folder size={18} /> : folder.defaultAccess ? <OutlineCollectionIcon name="team" size={18} /> : <LockSimple size={18} />}{t(source === 'local' ? 'device' : folder.defaultAccess ? 'workspace' : 'private')}</span><span className={styles.metaSeparator}>•</span><span>{t('documentCount', { count: data.total })}</span></div>
+        <div className={styles.meta}><span>{folder.defaultAccess ? <OutlineCollectionIcon name="team" size={18} /> : <LockSimple size={18} />}{t(folder.defaultAccess ? 'workspace' : 'private')}</span><span className={styles.metaSeparator}>•</span><span>{t('documentCount', { count: data.total })}</span></div>
       </header>
       {childFolders.length > 0 && <div className={styles.childFolders}>{childFolders.map(child => <button type="button" key={child.id} className={`fob-action ${styles.childFolder}`} data-surface="plain" onClick={() => onOpenFolder?.(child.id)}>{child.icon ? <PageIcon value={child.icon} size={16} /> : <Folder size={16} />}<span>{child.name}</span></button>)}</div>}
       <div className={styles.tabBar}><FolderTabs value={tab} label={folder.name} onChange={onTab} />{canManage && tab === 'documents' && <FolderSortMenu value={folder.metadata.sort} disabled={busy || updating} onChange={sort => void update({ sort })} />}</div>
@@ -134,7 +134,7 @@ export function FolderView({ data, documents, tab, onTab, q, onSearch, onOpen, o
     </div></div>, document.body)}
     {modal && <DocumentModal title={t(modal === 'import' ? 'importDocuments' : modal === 'move' ? 'move' : modal === 'trash' ? 'trashTitle' : 'rename')} onClose={() => { if (!busy) setModal(null); }}>
       {modal === 'import' ? <div className={styles.importBody}>{upload}</div> : modal === 'trash' ? <p className={styles.confirmText}>{t('trashHint', { count: modalIds.length })}</p> : modal === 'move' ? <label className={styles.modalField}>{t('moveHint')}<select autoFocus value={destination} onChange={event => setDestination(event.target.value)}>{actions?.folders.filter(item => item.id !== folder.id).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <label className={styles.modalField}>{t('title')}<input autoFocus maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>}
-      {modal === 'move' && source === 'server' && <p className={styles.confirmText}>{t('movePermissions')}</p>}
+      {modal === 'move' && <p className={styles.confirmText}>{t('movePermissions')}</p>}
       {error && <div className={styles.error}><AppAlert tone="error" title={error} /></div>}
       {modal !== 'import' && <div className={styles.modalActions}><Button size="sm" variant="outline" disabled={busy} onClick={() => setModal(null)}>{t('cancel')}</Button><Button size="sm" loading={busy} disabled={modal === 'rename' && !name.trim() || modal === 'move' && !destination} onClick={() => modal === 'move' || modal === 'trash' ? void bulk(modal) : void update({ name: name.trim() }, true)}>{t(modal === 'trash' ? 'trashTitle' : modal === 'move' ? 'move' : 'save')}</Button></div>}
     </DocumentModal>}

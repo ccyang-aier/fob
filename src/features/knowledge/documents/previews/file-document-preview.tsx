@@ -31,7 +31,6 @@ const OfficeFileView = dynamic(
 
 type PreviewProps = {
   knowledgeBaseId: string;
-  source: 'local' | 'server';
   file?: DocumentFile;
   name: string;
   attach?: React.ReactNode;
@@ -44,14 +43,13 @@ type PreviewProps = {
 export function FileDocumentPreview(props: PreviewProps) {
   return (
     <FilePreviewSession
-      key={`${props.knowledgeBaseId}:${props.source}:${props.file?.source ?? props.name}`}
+      key={`${props.knowledgeBaseId}:${props.file?.source ?? props.name}`}
       {...props}
     />
   );
 }
 function FilePreviewSession({
   knowledgeBaseId,
-  source,
   file,
   name,
   attach,
@@ -80,7 +78,7 @@ function FilePreviewSession({
     if (!file) return;
     const controller = new AbortController();
     let objectUrl = '';
-    void readDocumentFile(knowledgeBaseId, source, file, controller.signal)
+    void readDocumentFile(knowledgeBaseId, file, controller.signal)
       .then(async (data) => {
         if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(data);
@@ -107,7 +105,7 @@ function FilePreviewSession({
       conversion.current?.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [knowledgeBaseId, source, file, format, retry, setError]);
+  }, [knowledgeBaseId, file, format, retry, setError]);
   async function convertDoc() {
     if (!blob) return;
     conversion.current?.abort();
@@ -309,9 +307,7 @@ function FilePreviewSession({
                 <FileText size={34} />
                 <strong>{knowledgeT('wordDocument')}</strong>
                 <p>
-                  {source === 'local'
-                    ? knowledgeT('generatingAPreviewSendsThisDocFileTo')
-                    : knowledgeT('generateAPaginatedViewPreservingTheOriginalLayout')}
+                  {knowledgeT('generateAPaginatedViewPreservingTheOriginalLayout')}
                 </p>
                 <button onClick={() => void convertDoc()}>{knowledgeT('generatePreview')}</button>
               </div>

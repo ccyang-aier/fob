@@ -14,6 +14,7 @@ import { expandRequestPrincipals, lockPermissionKnowledgeBase } from '../permiss
 import { principal } from '@fob/shared/knowledge/contracts';
 import { knowledgeMutation, knowledgeQuery } from './procedures';
 import { requirePageAccess, requirePageDestination, refreshPagePermissions } from './page-route-guards';
+import { requireKnowledgeMaintainer } from '../access/maintenance';
 
 async function guarded<T>(operation: () => Promise<T>): Promise<T> {
   try { return await operation(); }
@@ -28,6 +29,7 @@ export const knowledgeDatabaseRouterRecord = {
     input: createDatabaseInputSchema, scopes: ['read', 'write'],
     resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
       await lockPermissionKnowledgeBase(db, input.knowledgeBaseId);
+      await requireKnowledgeMaintainer(db, authority);
       const [existing] = await db.select({ id: page.id }).from(page).where(and(eq(page.knowledgeBaseId, input.knowledgeBaseId), eq(page.id, input.id)));
       if (existing) await requirePageAccess(db, authority.userId, { knowledgeBaseId: input.knowledgeBaseId, pageId: input.id }, 'edit');
       else await requirePageDestination(db, authority.userId, input);
@@ -60,6 +62,7 @@ export const knowledgeDatabaseRouterRecord = {
     input: createRowInputSchema, scopes: ['read', 'write'],
     resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
       await lockPermissionKnowledgeBase(db, input.knowledgeBaseId);
+      await requireKnowledgeMaintainer(db, authority);
       await requirePageAccess(db, authority.userId, { knowledgeBaseId: input.knowledgeBaseId, pageId: input.databaseId }, 'edit');
       const [existing] = await db.select({ id: page.id }).from(page).where(and(eq(page.knowledgeBaseId, input.knowledgeBaseId), eq(page.id, input.id)));
       if (existing) await requirePageAccess(db, authority.userId, { knowledgeBaseId: input.knowledgeBaseId, pageId: input.id }, 'edit');
@@ -71,6 +74,8 @@ export const knowledgeDatabaseRouterRecord = {
   updateRowProperties: knowledgeMutation({
     input: updatePropertiesInputSchema, scopes: ['read', 'write'],
     resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
+      await lockPermissionKnowledgeBase(db, input.knowledgeBaseId);
+      await requireKnowledgeMaintainer(db, authority);
       await requirePageAccess(db, authority.userId, input, 'edit');
       return updateAuthorizedRowProperties(db, input);
     })),
@@ -78,6 +83,8 @@ export const knowledgeDatabaseRouterRecord = {
   updateColumns: knowledgeMutation({
     input: updateDatabaseColumnsInputSchema, scopes: ['read', 'write'],
     resolve: ({ ctx, input }) => guarded(() => ctx.withResource(async (db, authority) => {
+      await lockPermissionKnowledgeBase(db, input.knowledgeBaseId);
+      await requireKnowledgeMaintainer(db, authority);
       await requirePageAccess(db, authority.userId, input, 'edit');
       return updateAuthorizedDatabaseColumns(db, input);
     })),

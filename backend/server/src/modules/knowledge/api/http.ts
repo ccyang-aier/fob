@@ -45,7 +45,7 @@ export function createKnowledgeApiRoutes(options: KnowledgeApiOptions): Hono {
       if (request.method === 'OPTIONS') response = preflightResponse(request);
       else {
         if (!['GET', 'POST'].includes(request.method)) throw new TRPCError({ code: 'METHOD_NOT_SUPPORTED' });
-        // This boundary is finite JSON RPC. Collaboration/streaming use their separate transports.
+        // This boundary returns finite JSON responses.
         if (request.headers.has('trpc-accept') || request.headers.get('accept')?.includes('text/event-stream')) throw new TRPCError({ code: 'UNSUPPORTED_MEDIA_TYPE' });
         const bounded = await boundedJsonRequest(request, lifetime.signal, knowledgeApiLimits.bodyBytes);
         response = await fetchRequestHandler({

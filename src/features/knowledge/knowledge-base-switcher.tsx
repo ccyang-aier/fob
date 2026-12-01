@@ -10,7 +10,6 @@ import { useKnowledgeBaseResources } from './data/knowledge-base-resources';
 import type { KnowledgeBaseResource } from './knowledge-base';
 import { KnowledgeBaseDialog, type KnowledgeBaseAction } from './knowledge-base-dialog';
 import { messages } from './knowledge-base-switcher.messages';
-import { messages as folderMessages } from './local/local-folder.messages';
 import { KnowledgeBaseAvatar } from './knowledge-base-avatar';
 import { useKnowledgeBaseAvatarPalette } from './knowledge-base-avatar-preferences';
 import { KnowledgeBaseSettings } from './knowledge-base-settings';
@@ -18,7 +17,6 @@ import styles from './knowledge-base-switcher.module.css';
 
 export function KnowledgeBaseSwitcher({ compact = false, onSwitch = () => {} }: { compact?: boolean; onSwitch?: () => void }) {
   const { t } = useTranslation(messages);
-  const { t: folderT } = useTranslation(folderMessages);
   const resources = useKnowledgeBaseResources();
   const { knowledgeBases, selectedKnowledgeBase, selectedKnowledgeBaseRole, principal, selectKnowledgeBase, status, error, refreshKnowledgeBases, openCreateKnowledgeBase } = resources;
   const [query, setQuery] = useState('');
@@ -45,15 +43,14 @@ export function KnowledgeBaseSwitcher({ compact = false, onSwitch = () => {} }: 
           }
         }} aria-label={t('search')} placeholder={t('search')} /></div>
         <ScrollArea className={styles.list}>{filtered.map(base => {
-          const selected = selectedKnowledgeBase?.id === base.id && selectedKnowledgeBase.source === base.source;
-          return <DropdownMenuItem key={`${base.source}:${base.id}`} className={styles.item} role="menuitemradio" aria-checked={selected} textValue={base.name} onSelect={() => { selectKnowledgeBase(base.id, { source: base.source }); if (!selected) onSwitch(); }}>
-            <SwitcherAvatar base={base} principal={principal} /><span><strong>{base.name}</strong><small>{t(base.source)}</small></span>{selected && <SelectionCheck />}
+          const selected = selectedKnowledgeBase?.id === base.id;
+          return <DropdownMenuItem key={base.id} className={styles.item} role="menuitemradio" aria-checked={selected} textValue={base.name} onSelect={() => { selectKnowledgeBase(base.id); if (!selected) onSwitch(); }}>
+            <SwitcherAvatar base={base} principal={principal} /><span className={styles.itemName}>{base.name}</span>{selected && <SelectionCheck />}
           </DropdownMenuItem>;
         })}{!filtered.length && <p className={styles.status} role="status">{t(status === 'loading' ? 'loading' : query ? 'noResults' : 'empty')}</p>}</ScrollArea>
         {error && <DropdownMenuItem onSelect={event => { event.preventDefault(); void refreshKnowledgeBases(); }}>{t('retry')}</DropdownMenuItem>}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={openCreateKnowledgeBase}><Plus size={16} />{t('create')}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => { void resources.openLocalKnowledgeBase().then(ok => { if (ok) onSwitch(); }); }}><BookOpenText size={16} />{folderT('open')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={openCreateKnowledgeBase}><Plus size={16} />{t(principal === 'guest' ? 'signIn' : 'create')}</DropdownMenuItem>
         {selectedKnowledgeBase && <>
           <DropdownMenuItem onSelect={() => setSettings(selectedKnowledgeBase)}><GearSix size={16} />{t('settings')}</DropdownMenuItem>
           {selectedKnowledgeBaseRole === 'owner' && <DropdownMenuItem variant="destructive" onSelect={() => setAction({ kind: 'remove', knowledgeBase: selectedKnowledgeBase })}><Trash size={16} />{t('remove')}</DropdownMenuItem>}

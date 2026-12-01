@@ -1,189 +1,16 @@
 'use client';
-import { usePageVisible } from '@/lib/page-visibility';
 
-import { createTranslator, useTranslation } from '@/lib/i18n';
-import { knowledgeMessages } from './ui.messages';
-
-/**
- * Shared presentation primitives of the organization UI (O02): the four-state
- * list shell (loading / unauthenticated / forbidden / error, plus empty and
- * ready), the modal + confirm dialogs and the small badges.
- * Everything composes the workbench design tokens (globals.css) the way the
- * existing knowledge and connector surfaces do.
- */
-
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
-import dialogStyles from './organization-dialog.module.css';
-import type { CSSProperties, ReactNode } from 'react';
-import { Warning, WarningCircle, XCircle } from '@/components/icons';
+import { createTranslator, useTranslation } from '@/lib/i18n';
+import { usePageVisible } from '@/lib/page-visibility';
 import { cn } from '@/lib/utils';
-import type { MemberRole } from '@/features/knowledge/organization/client';
-import type { TeamspaceAccess } from '../data/knowledge-catalog-client';
-import {
-  isOrganizationDataError,
-  organizationErrorTextOf,
-} from '@/features/knowledge/organization/errors';
-import { defaultAccessLabel, deriveListState, memberRoleLabels } from './view-model';
-import type { OrganizationListState } from './view-model';
+import { organizationErrorTextOf } from './errors';
+import { knowledgeMessages } from './ui.messages';
+import dialogStyles from './organization-dialog.module.css';
 
 const knowledgeT = createTranslator(knowledgeMessages);
-
-/** Maps an infinite query result onto the pure list state machine. */
-export function queryListState(query: {
-  status: 'pending' | 'error' | 'success';
-  error: unknown;
-  data?: { pages: { items: unknown[] }[] } | null;
-}): OrganizationListState {
-  return deriveListState({
-    status: query.status,
-    errorCode:
-      query.error === null
-        ? null
-        : isOrganizationDataError(query.error)
-          ? query.error.code
-          : 'NETWORK',
-    itemCount: query.data
-      ? query.data.pages.reduce((total, page) => total + page.items.length, 0)
-      : null,
-  });
-}
-
-export function flattenPages<T>(data: { pages: { items: T[] }[] } | undefined | null): T[] {
-  return data ? data.pages.flatMap((page) => page.items) : [];
-}
-
-function CenteredState({
-  icon,
-  title,
-  hint,
-  action,
-}: {
-  icon?: ReactNode;
-  title: string;
-  hint?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-56 flex-col items-center justify-center px-6 py-10 text-center">
-      {icon ? <div className="text-[var(--muted)]">{icon}</div> : null}
-      <p className="mt-3 text-[12.5px] font-medium text-[var(--ink-soft)]">{title}</p>
-      {hint ? (
-        <p className="mt-1.5 max-w-[420px] text-[11px] leading-relaxed text-[var(--muted)]">
-          {hint}
-        </p>
-      ) : null}
-      {action ? <div className="mt-3.5">{action}</div> : null}
-    </div>
-  );
-}
-
-function SkeletonRows() {
-  return (
-    <div className="px-2 py-3" aria-hidden>
-      {[0, 1, 2].map((row) => (
-        <div
-          key={row}
-          className="flex items-center gap-3 border-b border-[var(--line)] px-2 py-3 last:border-b-0"
-        >
-          <span className="size-7 animate-pulse rounded-full bg-[var(--raise)]" />
-          <span className="flex-1 space-y-1.5">
-            <span className="block h-2.5 w-[132px] animate-pulse rounded bg-[var(--raise)]" />
-            <span className="block h-2 w-[210px] animate-pulse rounded bg-[var(--raise)]" />
-          </span>
-          <span className="h-5 w-16 animate-pulse rounded bg-[var(--raise)]" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function SectionHeader({
-  title,
-  hint,
-  action,
-}: {
-  title: string;
-  hint?: string;
-  action?: ReactNode;
-}) {
-  return (
-    <div className="flex items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-[var(--ink)]">{title}</h3>
-        {hint ? (
-          <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">{hint}</p>
-        ) : null}
-      </div>
-      {action ? <div className="shrink-0 pb-0.5">{action}</div> : null}
-    </div>
-  );
-}
-
-export function ListStateShell(props: {
-  state: OrganizationListState;
-  error?: unknown;
-  onRetry?: () => void;
-  emptyIcon?: ReactNode;
-  emptyTitle: string;
-  emptyHint?: string;
-  emptyAction?: ReactNode;
-  children: ReactNode;
-}) {
-  const { t: knowledgeT } = useTranslation(knowledgeMessages);
-
-  switch (props.state) {
-    case 'loading':
-      return <SkeletonRows />;
-    case 'unauthenticated':
-      return (
-        <CenteredState
-          icon={<WarningCircle className="size-6" aria-hidden />}
-          title={knowledgeT('signInRequired')}
-          hint={knowledgeT('organizationInformationRequiresAVerifiedSessionSignIn')}
-        />
-      );
-    case 'forbidden':
-      return (
-        <CenteredState
-          icon={<Warning className="size-6" aria-hidden />}
-          title={knowledgeT('viewingPermissionDenied')}
-          hint={knowledgeT('guestsCannotBrowseKnowledgeBaseMembersGroupsOr')}
-        />
-      );
-    case 'error':
-      return (
-        <CenteredState
-          icon={<XCircle className="size-6" aria-hidden />}
-          title={knowledgeT('unableToLoad')}
-          hint={organizationErrorTextOf(props.error)}
-          action={
-            props.onRetry ? (
-              <button
-                type="button"
-                onClick={props.onRetry}
-                className="rounded-[6px] border border-[var(--line)] bg-panel px-3 py-1.5 text-[11px] font-medium text-[var(--ink-soft)] outline-none transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-subtle)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-              >
-                {knowledgeT('retry')}
-              </button>
-            ) : undefined
-          }
-        />
-      );
-    case 'empty':
-      return (
-        <CenteredState
-          icon={props.emptyIcon}
-          title={props.emptyTitle}
-          hint={props.emptyHint}
-          action={props.emptyAction}
-        />
-      );
-    default:
-      return <>{props.children}</>;
-  }
-}
 
 /** Modal dialog: Escape closes, backdrop click closes, the first field is focused. */
 export function ModalDialog({
@@ -321,42 +148,6 @@ export function mutationErrorText(actionLabel: string, error: unknown): string {
   });
 }
 
-export function RoleBadge({ role }: { role: MemberRole }) {
-  const { locale } = useTranslation(knowledgeMessages);
-
-  return (
-    <span
-      className={cn(
-        'inline-flex h-[22px] items-center rounded-full border px-2 text-[10px] font-medium',
-        role === 'owner' &&
-          'border-[var(--accent-soft-line)] bg-[var(--accent-soft)] text-[var(--accent-ink)]',
-        role === 'admin' &&
-          'border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink-soft)]',
-        role === 'member' &&
-          'border-[var(--line)] bg-[var(--surface-subtle)] text-[var(--muted-strong)]',
-        role === 'guest' && 'border-[var(--line)] bg-transparent text-[var(--muted)]',
-      )}
-    >
-      {memberRoleLabels(locale)[role]}
-    </span>
-  );
-}
-
-export function AccessBadge({ access }: { access: TeamspaceAccess }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex h-[22px] items-center gap-1 rounded-full border px-2 text-[10px] font-medium',
-        access === null
-          ? 'border-[var(--line)] bg-transparent text-[var(--muted)]'
-          : 'border-[var(--accent-soft-line)] bg-[var(--accent-soft)] text-[var(--accent-ink)]',
-      )}
-    >
-      {defaultAccessLabel(access)}
-    </span>
-  );
-}
-
 export function NameField({
   label,
   value,
@@ -403,31 +194,5 @@ export function NameField({
         <span className="text-[10.5px] text-[var(--err-ink)]">{invalidReason}</span>
       ) : null}
     </label>
-  );
-}
-
-export function LoadMoreButton({
-  visible,
-  loading,
-  onClick,
-}: {
-  visible: boolean;
-  loading: boolean;
-  onClick: () => void;
-}) {
-  const { t: knowledgeT } = useTranslation(knowledgeMessages);
-
-  if (!visible) return null;
-  return (
-    <div className="flex justify-center py-3">
-      <button
-        type="button"
-        disabled={loading}
-        onClick={onClick}
-        className="rounded-[6px] border border-[var(--line)] bg-panel px-3 py-1.5 text-[11px] font-medium text-[var(--muted-strong)] outline-none transition-colors hover:border-[var(--line-strong)] hover:bg-[var(--surface-subtle)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-45"
-      >
-        {loading ? knowledgeT('loading') : knowledgeT('loadMore')}
-      </button>
-    </div>
   );
 }

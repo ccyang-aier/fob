@@ -1,6 +1,6 @@
 /**
  * Keyboard editing tests (E04) on a real Tiptap instance over the shared
- * E01 registry schema + E02 blockId plugin + B04 collaboration binding.
+ * using the standalone editing extensions.
  * Keystrokes are dispatched as real `keydown` DOM events on the editor DOM,
  * exercising the full plugin chain (these handlers over the TipTap core
  * keymap) exactly as a browser does. Covers Enter splitting/exits,
@@ -13,11 +13,7 @@ import { Window } from 'happy-dom';
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
-import * as Y from 'yjs';
-import { ySyncPluginKey } from 'y-prosemirror';
 import { createBlockIdExtension, createKnowledgeExtensions } from '@fob/shared/knowledge/schema';
-import { createPageUndo } from '../../collaboration/page-undo';
-import { pageCollaborationExtension } from '../page-collaboration';
 import { createBlockEditingExtensions } from '.';
 
 const scope = { knowledgeBaseId: '00000000-0000-4000-8000-000000000001', pageId: '00000000-0000-4000-8000-000000000002' };
@@ -34,8 +30,6 @@ beforeAll(() => {
 });
 
 function mount(html: string): Editor {
-  const document = new Y.Doc();
-  const pageUndo = createPageUndo({ document, bindingOrigins: [ySyncPluginKey] });
   const host = window.document.createElement('div');
   window.document.body.appendChild(host);
   const editor = new Editor({
@@ -43,7 +37,6 @@ function mount(html: string): Editor {
     extensions: [
       ...createKnowledgeExtensions(),
       createBlockIdExtension({ pageId: scope.pageId }),
-      pageCollaborationExtension(document, pageUndo),
       ...createBlockEditingExtensions(),
     ],
   });

@@ -7,7 +7,7 @@ import type { NodeViewProps } from '@tiptap/react';
 import { MediaBlockView } from '../media-core/media-block-view';
 
 export function VideoNodeView(
-  props: NodeViewProps & { localKnowledgeBaseId?: string; knowledgeBaseId?: string },
+  props: NodeViewProps & { knowledgeBaseId?: string },
 ) {
   return (
     <MediaBlockView

@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { bodyLimit } from 'hono/body-limit';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { entityIdSchema, pageScopeSchema } from '@fob/shared/knowledge/contracts';
 import { compareDocumentBlocks } from '@fob/shared/knowledge/document-insights';
@@ -11,36 +10,24 @@ import { hasTrustedFobOrigin } from '../../../platform/identity/config';
 import { requireFobIdentity } from '../../../platform/identity/identity';
 import type { FobIdentity } from '../../../platform/identity/identity';
 import type { FobAuth } from '../../../platform/identity/service';
-import { authorizePageAccess, lockPermissionKnowledgeBase } from '../permissions';
-import { listPageCheckpointPage, readPageCheckpoint } from '../collaboration/history';
-import { PageHistoryError } from '../collaboration/history';
-import { CheckpointLabelError } from '../collaboration/checkpoints';
-import type { PageCheckpointExtension } from '../collaboration/checkpoints';
+import { authorizePageAccess } from '../permissions';
+import { listPageCheckpointPage, readPageCheckpoint, PageHistoryError } from '../documents/history';
 import { withKnowledgeBase } from '../../../platform/database/resources/transaction';
 import { docCheckpoint, docState, page } from '../../../platform/database/resources/schema';
-import { activeSessionMember } from '../access/session-access';
 import { yStateToProseMirrorDoc } from '../import-export/y-encoding';
-import { updateAuthorizedPage } from '../pages/tree';
 
 type CheckpointEnvironment = { Variables: { identity: FobIdentity } };
 const base = '/api/knowledge/:knowledgeBaseId/pages/:pageId/checkpoints';
 
-/**
- * Page history uses P03 for list, preview and comparison. Naming and restoring
- * require edit access; restore rechecks the live session under the permission
- * lock and persists the collaboration state before acknowledging success.
- */
+/** View the retained page snapshots through the same ACL as the current body. */
 export function createKnowledgeCheckpointRoutes(dependencies: {
   auth: FobAuth;
   pool: Pool;
-  /** The collaboration host's checkpoint extension; absent hosts cannot name versions. */
-  checkpoints?: PageCheckpointExtension;
 }): Hono<CheckpointEnvironment> {
   const app = new Hono<CheckpointEnvironment>();
   const origins = dependencies.auth.options.trustedOrigins as string[];
 
-  app.use(`${base}*`, cors({ origin: origin => origins.includes(origin) ? origin : undefined, credentials: true, allowMethods: ['GET', 'POST', 'OPTIONS'], allowHeaders: ['Content-Type'] }));
-  app.use(`${base}*`, bodyLimit({ maxSize: 16 * 1024 }));
+  app.use(`${base}*`, cors({ origin: origin => origins.includes(origin) ? origin : undefined, credentials: true, allowMethods: ['GET', 'OPTIONS'], allowHeaders: ['Content-Type'] }));
 
   app.use(`${base}/*`, async (context, next) => {
     context.header('Cache-Control', 'no-store');
@@ -50,18 +37,18 @@ export function createKnowledgeCheckpointRoutes(dependencies: {
   });
   app.use(`${base}/*`, requireFobIdentity(dependencies.auth));
 
-  async function authorize(context: Context<CheckpointEnvironment>, required: 'view' | 'edit') {
+  async function authorize(context: Context<CheckpointEnvironment>) {
     const { knowledgeBaseId, pageId } = context.req.param();
     const scope = { knowledgeBaseId: knowledgeBaseId!, pageId: pageId! };
     if (!pageScopeSchema.safeParse(scope).success) return context.json({ code: 'INVALID_INPUT' }, 400);
     const decision = await withKnowledgeBase(dependencies.pool, knowledgeBaseId!, (db) =>
-      authorizePageAccess(db, { userId: context.get('identity').userId, scope, required }));
+      authorizePageAccess(db, { userId: context.get('identity').userId, scope, required: 'view' }));
     if (decision.decision !== 'allow') return context.json({ code: 'FORBIDDEN', message: 'This page history is not available at this permission level.' }, 403);
     return scope;
   }
 
   app.get(`${base}`, async (context) => {
-    const scope = await authorize(context, 'view');
+    const scope = await authorize(context);
     if (scope instanceof Response) return scope;
     const cursor = context.req.query('cursor');
     if (cursor && !entityIdSchema.safeParse(cursor).success) return context.json({ code: 'INVALID_INPUT' }, 400);
@@ -73,7 +60,7 @@ export function createKnowledgeCheckpointRoutes(dependencies: {
   });
 
   app.get(`${base}/:checkpointId`, async (context) => {
-    const scope = await authorize(context, 'view');
+    const scope = await authorize(context);
     if (scope instanceof Response) return scope;
     if (!entityIdSchema.safeParse(context.req.param('checkpointId')).success) return context.json({ code: 'CHECKPOINT_NOT_FOUND' }, 404);
     try {
@@ -88,7 +75,7 @@ export function createKnowledgeCheckpointRoutes(dependencies: {
   });
 
   app.get(`${base}/:checkpointId/compare`, async context => {
-    const scope = await authorize(context, 'view');
+    const scope = await authorize(context);
     if (scope instanceof Response) return scope;
     const id = context.req.param('checkpointId')!, reference = context.req.query('with') ?? 'previous';
     if (!entityIdSchema.safeParse(id).success || !['previous', 'current'].includes(reference) && !entityIdSchema.safeParse(reference).success) return context.json({ code: 'INVALID_INPUT' }, 400);
@@ -114,48 +101,6 @@ export function createKnowledgeCheckpointRoutes(dependencies: {
       }
       return context.json({ differences: compareDocumentBlocks(before, after), beforeTitle, afterTitle });
     } catch { return context.json({ code: 'CHECKPOINT_NOT_FOUND' }, 404); }
-  });
-
-  app.post(`${base}/:checkpointId/restore`, async context => {
-    const scope = await authorize(context, 'edit');
-    if (scope instanceof Response) return scope;
-    const id = context.req.param('checkpointId')!;
-    if (!entityIdSchema.safeParse(id).success) return context.json({ code: 'CHECKPOINT_NOT_FOUND' }, 404);
-    if (!dependencies.checkpoints) return context.json({ code: 'HISTORY_UNAVAILABLE' }, 503);
-    try {
-      await readPageCheckpoint(dependencies.pool, scope, id);
-      const identity = context.get('identity');
-      const result = await dependencies.checkpoints.restoreCheckpoint(scope, id, { kind: 'human', userId: identity.userId }, async (mutate, title) => withKnowledgeBase(dependencies.pool, scope.knowledgeBaseId, async db => {
-        await lockPermissionKnowledgeBase(db, scope.knowledgeBaseId);
-        await activeSessionMember(db, scope.knowledgeBaseId, identity, true);
-        if ((await authorizePageAccess(db, { userId: identity.userId, scope, required: 'edit' })).decision !== 'allow') throw new Error('Forbidden');
-        if (title !== null) await updateAuthorizedPage(db, { ...scope, patch: { title } }, identity.userId);
-        mutate();
-      }));
-      const current = await dependencies.checkpoints.createNamedCheckpoint(scope, 'Restored version');
-      return context.json({ restored: true, ...result, checkpointId: current.checkpointId });
-    } catch { return context.json({ code: 'HISTORY_UNAVAILABLE' }, 503); }
-  });
-
-  app.post(`${base}`, async (context) => {
-    const scope = await authorize(context, 'edit');
-    if (scope instanceof Response) return scope;
-    if (context.req.header('content-type')?.split(';')[0]?.trim() !== 'application/json') {
-      return context.json({ code: 'INVALID_CONTENT_TYPE', message: 'JSON requests are required.' }, 415);
-    }
-    const body = await context.req.json().catch(() => null) as { label?: unknown } | null;
-    if (!body || typeof body.label !== 'string') return context.json({ code: 'INVALID_INPUT', message: 'A label string is required.' }, 400);
-    if (!dependencies.checkpoints) return context.json({ code: 'HISTORY_UNAVAILABLE', message: 'The collaboration host is not running.' }, 503);
-    try {
-      const result = await dependencies.checkpoints.createNamedCheckpoint(scope, body.label);
-      return context.json(result, 201);
-    } catch (error) {
-      if (error instanceof CheckpointLabelError) {
-        const reason = error.reason === 'empty' ? 'EMPTY_LABEL' : 'LABEL_TOO_LONG';
-        return context.json({ code: reason, message: error.message }, 400);
-      }
-      return context.json({ code: 'HISTORY_UNAVAILABLE', message: 'Naming a version is temporarily unavailable.' }, 503);
-    }
   });
 
   return app;

@@ -79,12 +79,13 @@ export function LibraryCanvas({
   }, [query.data, teamspaces]);
   const documents = sidebarDocuments(buildNavigationSections(teamspaces, pages, locale), pages);
   const { collections } = useSidebarCollections(userId, knowledgeBaseId);
+  const canEdit = canEditTree(access);
   const actions = useDocumentNavigationActions({
     knowledgeBaseId,
     userId,
     pages,
     teamspaces,
-    canEdit: canEditTree(access),
+    canEdit,
     onOpenPage,
     notify,
   });
@@ -108,7 +109,7 @@ export function LibraryCanvas({
       />
     );
   const recycled = recycledRootPages(pages);
-  if (view === 'overview' && folder) return <><ServerFolderOverview key={folder.id} knowledgeBaseId={knowledgeBaseId} folder={folder} folders={teamspaces} onOpen={onOpenPage} onCreate={() => void actions.create(folder.id)} onCreateFolder={() => onCreateFolder(folder.id)} onOpenFolder={onSelectFolder} renderMenu={id => <SidebarDocumentMenu documentId={id} starred={collections.starred.includes(id)} onAction={actions.act} />} upload={<KnowledgeBaseDocumentImport knowledgeBaseId={knowledgeBaseId} teamspaceId={folder.id} />} />{actions.dialogs}</>;
+  if (view === 'overview' && folder) return <><ServerFolderOverview key={folder.id} knowledgeBaseId={knowledgeBaseId} folder={folder} folders={teamspaces} onOpen={onOpenPage} onCreate={() => void actions.create(folder.id)} onCreateFolder={() => onCreateFolder(folder.id)} onOpenFolder={onSelectFolder} renderMenu={id => <SidebarDocumentMenu documentId={id} starred={collections.starred.includes(id)} canEdit={canEdit} onAction={actions.act} />} upload={<KnowledgeBaseDocumentImport knowledgeBaseId={knowledgeBaseId} teamspaceId={folder.id} />} />{actions.dialogs}</>;
   if (view === 'all-documents')
     return (
       <>
@@ -146,8 +147,8 @@ export function LibraryCanvas({
           onCreateFolder={() => onCreateFolder()}
           onCreateSubfolder={onCreateFolder}
           onImportFolder={onImportFolder}
-          canCreateFolder={canEditTree(access) && access?.role === 'owner'}
-          canEdit={canEditTree(access)}
+          canCreateFolder={canEdit && access?.role === 'owner'}
+          canEdit={canEdit}
           upload={
             <KnowledgeBaseDocumentImport
               knowledgeBaseId={knowledgeBaseId}
@@ -158,6 +159,7 @@ export function LibraryCanvas({
             <SidebarDocumentMenu
               documentId={id}
               starred={collections.starred.includes(id)}
+              canEdit={canEdit}
               onAction={actions.act}
             />
           )}
@@ -184,9 +186,9 @@ export function LibraryCanvas({
         folders={teamspaces}
         dateKind={view === 'trash' ? 'deleted' : 'updated'}
         onOpen={onOpenPage}
-        onCreate={view !== 'trash' && canEditTree(access) ? () => void actions.create() : undefined}
+        onCreate={view !== 'trash' && canEdit ? () => void actions.create() : undefined}
         onRemove={view === 'starred' ? id => actions.act(id, 'toggle-star') : view === 'drafts' ? id => actions.act(id, 'toggle-draft') : undefined}
-        renderActions={id => view === 'trash' ? canEditTree(access) ? <Button size="sm" variant="ghost" aria-label={knowledgeT('restoreValue', { v0: entries.find(page => page.id === id)?.title ?? '' })} loading={actions.operations.hasPending(id)} onClick={() => void actions.operations.restorePage(id)}><ArrowCounterClockwise size={14} />{knowledgeT('restore')}</Button> : null : <SidebarDocumentMenu documentId={id} starred={collections.starred.includes(id)} onAction={actions.act} />}
+        renderActions={id => view === 'trash' ? canEdit ? <Button size="sm" variant="ghost" aria-label={knowledgeT('restoreValue', { v0: entries.find(page => page.id === id)?.title ?? '' })} loading={actions.operations.hasPending(id)} onClick={() => void actions.operations.restorePage(id)}><ArrowCounterClockwise size={14} />{knowledgeT('restore')}</Button> : null : <SidebarDocumentMenu documentId={id} starred={collections.starred.includes(id)} canEdit={canEdit} onAction={actions.act} />}
         loading={query.isPending}
         error={query.isError ? <AppAlert tone="error" title={knowledgeT('unableToLoadDocuments')} action={<Button size="sm" variant="outline" onClick={() => void query.refetch()}>{knowledgeT('retry')}</Button>} /> : undefined}
       />
@@ -205,7 +207,7 @@ export function LibraryCanvas({
           <div>
             <h1>{titles(locale).projects}</h1>
           </div>
-          {canEditTree(access) && <Button size="sm" variant="outline" onClick={() => onCreateFolder()}><Plus size={14} />{knowledgeT('newFolder')}</Button>}
+          {canEdit && <Button size="sm" variant="outline" onClick={() => onCreateFolder()}><Plus size={14} />{knowledgeT('newFolder')}</Button>}
         </header>
         <div className={isEmpty ? undefined : styles.documentList}>
           {teamspaces.map((folder) => (

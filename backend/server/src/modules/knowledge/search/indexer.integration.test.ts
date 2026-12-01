@@ -365,7 +365,7 @@ describe('page block index projection', () => {
     const rows = await rowsOf(body);
     expect(rows).toHaveLength(1);
     // Rows written by the indexer carry the projection taken under the permission lock.
-    expect([...rows[0]!.principals]).toEqual([`user:${fixture.reader.identity.userId}`]);
+    expect(new Set(rows[0]!.principals)).toEqual(new Set([`user:${fixture.reader.identity.userId}`, `user:${fixture.owner.identity.userId}`] as const));
     const readerSubjects = await fixture.subjects(fixture.reader.identity.userId);
     expect((await fixture.access(body, readerSubjects, 'view')).blocks).toBe(1);
 

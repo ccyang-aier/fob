@@ -30,10 +30,7 @@ export const knowledgeMessages = defineMessages({
     'No databases in this knowledge base yet',
   ],
   createDatabase: ['创建数据库', 'Create database'],
-  localKnowledgeBasesDoNotHaveDatabaseResources: [
-    '本机知识库尚无数据库资源；团队数据库可在连接服务后引用。',
-    'Local knowledge bases do not have database resources yet. Connect to a service to reference team databases.',
-  ],
+  databaseScopeUnavailable: ['当前页面无法访问数据库资源。', 'This page cannot access database resources.'],
   loadingDatabase: ['正在加载数据库…', 'Loading database…'],
   unableToReadDatabaseViewRetryLater: [
     '无法读取数据库视图，请稍后重试。',

@@ -16,7 +16,7 @@ export function CompanionContextBridge() {
   else if (session.status === 'error' || status === 'error') state = 'error';
   else if (session.status !== 'authenticated') state = 'signed-out';
   else if (!base) state = status === 'loading' ? 'checking' : 'no-knowledge-base';
-  else state = base.source === 'local' ? 'local' : 'ready';
+  else state = 'ready';
   usePublishCompanionWorkspace({ status: state, userId: session.status === 'authenticated' ? session.user.id : null, knowledgeBaseId: base?.id ?? null, knowledgeBaseName: base?.name ?? '', canConfigureAI });
   return null;
 }

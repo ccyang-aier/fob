@@ -1,7 +1,7 @@
 export * from './primitives';
 export * from './organization';
 export * from './folder-access';
-export * from './member-access';
+export * from './resource-permissions';
 export * from './pages';
 export * from './pages-tree';
 export * from './databases';
@@ -20,5 +20,3 @@ export * from './discovery';
 export * from './profile';
 export { linkPreviewInputSchema, linkPreviewSchema } from './rich-content';
 export type { LinkPreview } from './rich-content';
-export { localKnowledgeBaseImportSchema } from './local-conversion';
-export type { LocalKnowledgeBaseImport } from './local-conversion';

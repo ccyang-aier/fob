@@ -21,7 +21,7 @@ function formatSize(size: number | null): string {
 }
 
 export function FileNodeView(
-  props: NodeViewProps & { localKnowledgeBaseId?: string; knowledgeBaseId?: string },
+  props: NodeViewProps & { knowledgeBaseId?: string },
 ) {
   const { t: knowledgeT } = useTranslation(knowledgeMessages);
 

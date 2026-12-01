@@ -82,10 +82,6 @@ export async function seedResourceTestData(admin: Pool) {
       await db.insert(authUser).values({ id: userId, name, email: `${userId}@resource.test` });
       await db.insert(tables.knowledgeBase).values({ id: knowledgeBaseId, name });
       await db.insert(tables.member).values({ knowledgeBaseId, userId, role: 'owner' });
-      await db.insert(tables.knowledgeBaseInvitation).values({
-        knowledgeBaseId, id: randomUUID(), email: 'invitee@resource.test', role: 'member', tokenHash: 'd'.repeat(64),
-        invitedBy: userId, expiresAt: new Date(Date.now() + 86_400_000),
-      });
       await db.insert(tables.group).values({ knowledgeBaseId, id: ids.group, name: 'Editors' });
       await db.insert(tables.groupMember).values({ knowledgeBaseId, groupId: ids.group, userId });
 
@@ -104,7 +100,6 @@ export async function seedResourceTestData(admin: Pool) {
       const scope = { knowledgeBaseId, pageId: ids.page };
       const state = { state: new Uint8Array([0, 0]), stateVector: new Uint8Array([0]) };
       await db.insert(tables.docState).values({ ...scope, ...state });
-      await db.insert(tables.knowledgeTemplate).values({ knowledgeBaseId, id: randomUUID(), sourcePageId: ids.page, name: 'Research template', title: `${name} template`, createdBy: userId, document: { type: 'doc', content: [{ type: 'paragraph' }] } });
       await db.insert(tables.knowledgeSubscription).values({ knowledgeBaseId, id: randomUUID(), userId, pageId: ids.page });
       await db.insert(tables.docCheckpoint).values({ ...scope, ...state, id: ids.checkpoint, authors: [userId] });
       await db.insert(tables.pageAcl).values({ ...scope, principal, level: 'full' });
@@ -137,7 +132,6 @@ export async function seedResourceTestData(admin: Pool) {
       await db.insert(tables.assistantPreference).values({ knowledgeBaseId, settings: {} });
       await db.insert(tables.documentVisit).values({ ...scope, userId });
       await db.insert(tables.documentEdit).values({ ...scope, id: ids.comment, userId });
-      await db.insert(tables.documentInvitation).values({ ...scope, id: ids.comment, email: 'reader@resource.test', tokenHash: 'e'.repeat(64), invitedBy: userId, expiresAt: new Date(Date.now() + 86_400_000) });
       await db.insert(tables.documentLike).values({ ...scope, userId });
     }
     await client.query('COMMIT');
